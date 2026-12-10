@@ -1,6 +1,19 @@
+# Dependências e saídas do Next.js
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# Dados locais e uploads
 data/db.json
 data/db.json.tmp
 data/uploads/*
 !data/uploads/.gitkeep
-node_modules/
+
+# Ambiente e sistema
+.env
+.env.local
+.env.*.local
 .DS_Store
+npm-debug.log*

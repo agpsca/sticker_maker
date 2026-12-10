@@ -1,15 +1,37 @@
 {
   "name": "sticker_maker",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Versão local segura do criador e galeria de figurinhas",
+  "description": "Hub local de criação e galeria de figurinhas em Next.js e TypeScript",
   "scripts": {
-    "start": "node server.mjs",
-    "dev": "node --watch server.mjs",
-    "test": "node --test"
+    "dev": "next dev --hostname 127.0.0.1 --port 4173",
+    "dev:network": "next dev --hostname 0.0.0.0 --port 4173",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 4173",
+    "start:network": "next start --hostname 0.0.0.0 --port 4173",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/**/*.test.ts",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "setup": "bash scripts/install.sh",
+    "cleanup": "bash scripts/cleanup.sh"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
   }
 }
