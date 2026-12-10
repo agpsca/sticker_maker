@@ -2,9 +2,29 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  CheckCircle2,
+  FileImage,
+  ImagePlus,
+  Info,
+  LoaderCircle,
+  Upload,
+  UserRound,
+  Video,
+  Volume2,
+  XCircle,
+} from 'lucide-react';
 import { apiRequest } from '@/lib/client/api';
 import { BASE_PATH, MAX_UPLOAD_BYTES, type MediaType, isMediaType } from '@/lib/constants';
 import type { StickerView, UploadResponse } from '@/lib/types';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
 
 const MEDIA_TYPES_BY_EXTENSION: Record<string, MediaType> = {
   jpg: 'image/jpeg',
@@ -105,29 +125,27 @@ export function StickerCreator() {
   const [title, setTitle] = useState('');
   const [sound, setSound] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState<MessageKind>('');
 
   useEffect(() => {
-    if (authorInput.current) {
-      authorInput.current.value = localStorage.getItem('figurinhas-autor') || '';
-    }
+    if (authorInput.current) authorInput.current.value = localStorage.getItem('figurinhas-autor') || '';
     return () => {
       operationController.current?.abort();
       if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
     };
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview.url);
-    };
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview.url);
   }, [preview]);
 
   function selectFile(file: File | undefined) {
     mediaElement.current = null;
     setMessage('');
     setMessageKind('');
+    setProgress(0);
 
     if (!file) {
       setPreview(null);
@@ -163,13 +181,13 @@ export function StickerCreator() {
     const controller = new AbortController();
     operationController.current = controller;
     setSubmitting(true);
+    setProgress(0);
     setMessageKind('');
 
     try {
-      setMessage('Enviando… 0%');
-      const uploaded = await uploadFile(preview.file, preview.mediaType, controller.signal, (percentage) => {
-        setMessage(`Enviando… ${percentage}%`);
-      });
+      setMessage('Enviando o arquivo…');
+      const uploaded = await uploadFile(preview.file, preview.mediaType, controller.signal, setProgress);
+      setProgress(100);
       setMessage('Publicando no hub…');
 
       const author = authorInput.current?.value.trim() || '';
@@ -193,7 +211,7 @@ export function StickerCreator() {
         }),
       });
 
-      setMessage('Publicado gratuitamente! Abrindo a galeria…');
+      setMessage('Publicado gratuitamente. Abrindo a galeria…');
       setMessageKind('ok');
       redirectTimer.current = window.setTimeout(() => router.push('/'), 700);
     } catch (error) {
@@ -210,83 +228,103 @@ export function StickerCreator() {
   const isVideo = preview?.mediaType.startsWith('video/') ?? false;
 
   return (
-    <>
-      <span className="gratuito">Grátis · sem cadastro</span>
-      <h1>Crie e publique sua figurinha</h1>
-      <p className="sub">Escolha um arquivo do aparelho, confira a prévia e publique. Você poderá apagar o upload depois usando este mesmo navegador.</p>
-      <div className="editor">
-        <div className="previa">
-          {!preview && <span>Escolha uma imagem ou um vídeo</span>}
-          {preview && isVideo && (
-            <video
-              ref={(element) => { mediaElement.current = element; }}
-              src={preview.url}
-              controls
-              muted
-              playsInline
-              onError={() => {
-                setMessage('O navegador não conseguiu abrir esse arquivo.');
-                setMessageKind('erro');
-              }}
-            />
-          )}
-          {preview && !isVideo && (
-            // A prévia usa uma URL blob criada no navegador.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              ref={(element) => { mediaElement.current = element; }}
-              src={preview.url}
-              alt="Prévia do arquivo"
-              onError={() => {
-                setMessage('O navegador não conseguiu abrir esse arquivo.');
-                setMessageKind('erro');
-              }}
-            />
-          )}
-        </div>
-
-        <form className="controles painel" onSubmit={submit}>
-          <label className="arquivo">
-            Escolher imagem ou vídeo de até 60 MB
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
-              required
-              disabled={submitting}
-              onChange={(event) => selectFile(event.target.files?.[0])}
-            />
-          </label>
-          <label>
-            Título
-            <input
-              type="text"
-              maxLength={60}
-              placeholder="Ex.: reação surpresa"
-              value={title}
-              disabled={submitting}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
-          <label>
-            Crédito do autor
-            <input ref={authorInput} type="text" maxLength={30} placeholder="Seu nome ou @ (opcional)" disabled={submitting} />
-          </label>
-          <label className="linha">
-            <input
-              type="checkbox"
-              checked={sound}
-              disabled={!isVideo || submitting}
-              onChange={(event) => setSound(event.target.checked)}
-            />
-            Indicar que o vídeo tem som
-          </label>
-          <div className="aviso">Ao publicar, a figurinha ficará visível para qualquer pessoa neste hub. Não é necessário criar conta e nada será cobrado.</div>
-          <button className="primario" type="submit" disabled={submitting}>
-            {submitting ? 'Publicando…' : 'Publicar gratuitamente no hub'}
-          </button>
-          <div className={`msg ${messageKind}`} role="status">{message}</div>
-        </form>
+    <div className="space-y-8">
+      <div className="space-y-3">
+        <Badge variant="secondary">Grátis · sem cadastro</Badge>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Crie e publique sua figurinha</h1>
+        <p className="max-w-2xl text-pretty text-muted-foreground">Escolha um arquivo, confira a prévia e publique. Você poderá apagar o upload depois usando este navegador.</p>
       </div>
-    </>
+
+      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
+        <Card className="overflow-hidden py-0">
+          <div className="flex aspect-square items-center justify-center bg-[repeating-conic-gradient(var(--muted)_0_25%,var(--card)_0_50%)] bg-[length:24px_24px]">
+            {!preview && (
+              <div className="flex flex-col items-center gap-3 text-center text-muted-foreground">
+                <span className="flex size-14 items-center justify-center rounded-2xl bg-background/90"><FileImage className="size-7" /></span>
+                <span>Escolha uma imagem ou um vídeo</span>
+              </div>
+            )}
+            {preview && isVideo && (
+              <video
+                className="size-full bg-black/70 object-contain"
+                ref={(element) => { mediaElement.current = element; }}
+                src={preview.url}
+                controls
+                muted
+                playsInline
+                onError={() => {
+                  setMessage('O navegador não conseguiu abrir esse arquivo.');
+                  setMessageKind('erro');
+                }}
+              />
+            )}
+            {preview && !isVideo && (
+              // A prévia usa uma URL blob criada no navegador.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                className="size-full bg-black/70 object-contain"
+                ref={(element) => { mediaElement.current = element; }}
+                src={preview.url}
+                alt="Prévia do arquivo"
+                onError={() => {
+                  setMessage('O navegador não conseguiu abrir esse arquivo.');
+                  setMessageKind('erro');
+                }}
+              />
+            )}
+          </div>
+          {preview && (
+            <CardContent className="flex items-center justify-between gap-3 py-3">
+              <span className="min-w-0 truncate text-sm">{preview.file.name}</span>
+              <Badge variant="outline">{isVideo ? <Video /> : <FileImage />}{Math.ceil(preview.file.size / 1024)} KB</Badge>
+            </CardContent>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><ImagePlus className="size-5 text-primary" />Dados da figurinha</CardTitle>
+            <CardDescription>Formatos aceitos: JPG, PNG, WebP, MP4, WebM e MOV.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-5" onSubmit={submit}>
+              <div className="space-y-2">
+                <Label htmlFor="sticker-file">Arquivo de até 60 MB</Label>
+                <Input id="sticker-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" required disabled={submitting} onChange={(event) => selectFile(event.target.files?.[0])} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="sticker-title">Título</Label>
+                <Input id="sticker-title" type="text" maxLength={60} placeholder="Ex.: reação surpresa" value={title} disabled={submitting} onChange={(event) => setTitle(event.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="sticker-author">Crédito do autor</Label>
+                <div className="relative">
+                  <UserRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input className="pl-9" id="sticker-author" ref={authorInput} type="text" maxLength={30} placeholder="Seu nome ou @ (opcional)" disabled={submitting} />
+                </div>
+              </div>
+              <div className="flex items-center gap-3 rounded-lg border p-3">
+                <Checkbox id="sticker-sound" checked={sound} disabled={!isVideo || submitting} onCheckedChange={(checked) => setSound(checked === true)} />
+                <Label className="flex-1" htmlFor="sticker-sound"><Volume2 className="size-4" />Indicar que o vídeo tem som</Label>
+              </div>
+
+              <Alert>
+                <Info />
+                <AlertTitle>Publicação visível</AlertTitle>
+                <AlertDescription>A figurinha ficará disponível para qualquer pessoa com acesso a este hub.</AlertDescription>
+              </Alert>
+
+              {submitting && <div className="space-y-2"><Progress value={progress} /><p className="text-xs text-muted-foreground">{message}</p></div>}
+              {message && messageKind === 'erro' && <Alert variant="destructive"><XCircle /><AlertTitle>Não foi possível publicar</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
+              {message && messageKind === 'ok' && <Alert><CheckCircle2 className="text-primary" /><AlertTitle>Figurinha publicada</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
+
+              <Button className="w-full" type="submit" size="lg" disabled={submitting}>
+                {submitting ? <><LoaderCircle className="animate-spin" />Publicando…</> : <><Upload data-icon="inline-start" />Publicar no hub</>}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
   );
 }
