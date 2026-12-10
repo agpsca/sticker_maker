@@ -1,0 +1,6 @@
+data/db.json
+data/db.json.tmp
+data/uploads/*
+!data/uploads/.gitkeep
+node_modules/
+.DS_Store

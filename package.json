@@ -1,0 +1,15 @@
+{
+  "name": "sticker_maker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Versão local segura do criador e galeria de figurinhas",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
