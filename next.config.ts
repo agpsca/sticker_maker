@@ -7,11 +7,11 @@ const scriptPolicy = isDevelopment
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "img-src 'self' blob: data:",
-  "media-src 'self' blob:",
+  "img-src 'self' blob: data: https://*.supabase.co",
+  "media-src 'self' blob: https://*.supabase.co",
   "style-src 'self' 'unsafe-inline'",
   scriptPolicy,
-  "connect-src 'self'",
+  "connect-src 'self' https://*.supabase.co",
   "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'none'",

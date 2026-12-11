@@ -5,12 +5,6 @@ out/
 coverage/
 *.tsbuildinfo
 
-# Dados locais e uploads
-data/db.json
-data/db.json.tmp
-data/uploads/*
-!data/uploads/.gitkeep
-
 # Ambiente e sistema
 .env
 .env.local

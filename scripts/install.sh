@@ -19,16 +19,11 @@ if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number
   exit 1
 fi
 
-mkdir -p data/uploads
-touch data/uploads/.gitkeep
-
-if [[ ! -f data/db.json ]]; then
-  cat > data/db.json <<'JSON'
-{
-  "stickers": [],
-  "uploads": []
-}
-JSON
+if [[ ! -f .env ]]; then
+  secret="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
+  sed "s/your-random-64-character-hex-secret/$secret/" .env.example > .env
+  chmod 600 .env
+  echo "Arquivo .env criado. Preencha a URL e as chaves do Supabase antes de iniciar."
 fi
 
 pnpm install --frozen-lockfile

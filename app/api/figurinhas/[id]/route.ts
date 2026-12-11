@@ -15,7 +15,9 @@ export async function DELETE(request: NextRequest, context: RouteContext): Promi
   if (originError) return originError;
 
   const { id } = await context.params;
-  if (!/^[a-f0-9]{16}$/.test(id)) return apiError(404, 'Figurinha não encontrada.');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return apiError(404, 'Figurinha não encontrada.');
+  }
 
   try {
     await deleteSticker(id, visitorId(request));

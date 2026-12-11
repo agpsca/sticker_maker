@@ -1,52 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import { BASE_PATH, MAX_JSON_BYTES, VISITOR_COOKIE } from '@/lib/constants';
+import { BASE_PATH, VISITOR_COOKIE } from '@/lib/constants';
 import type { ApiErrorBody } from '@/lib/types';
-
-export class RequestBodyError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-  }
-}
 
 export function apiError(status: number, message: string, code = 'ERRO'): NextResponse<ApiErrorBody> {
   return NextResponse.json({ erro: message, codigo: code }, { status });
-}
-
-export async function readBody(request: Request, limit: number): Promise<Buffer> {
-  if (!request.body) return Buffer.alloc(0);
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        throw new RequestBodyError('O corpo da requisição é grande demais.', 413);
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), size);
-}
-
-export async function readJson(request: Request): Promise<unknown> {
-  const body = await readBody(request, MAX_JSON_BYTES);
-  if (!body.length) return {};
-  try {
-    return JSON.parse(body.toString('utf8')) as unknown;
-  } catch {
-    throw new RequestBodyError('JSON inválido.', 400);
-  }
 }
 
 export function visitorId(request: NextRequest): string | null {

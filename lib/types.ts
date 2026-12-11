@@ -1,37 +1,20 @@
-import type { MediaType } from '@/lib/constants';
+export type StickerStatus = 'pending' | 'approved' | 'rejected';
 
 export interface StickerView {
   id: string;
   titulo: string;
   autor: string;
-  mediaUrl: string;
-  coverUrl: string | null;
-  mediaType: MediaType;
-  som: boolean;
+  imageUrl: string;
+  soundUrl: string;
+  animada: boolean;
   segundos: number;
-  quando: number;
+  quando: string;
   meu: boolean;
+  status: StickerStatus;
 }
 
 export interface GalleryResponse {
   itens: StickerView[];
-}
-
-export interface UploadResponse {
-  id: string;
-  nome: string;
-  mediaType: MediaType;
-  url: string;
-}
-
-export interface CreateStickerInput {
-  titulo?: unknown;
-  autor?: unknown;
-  mediaUrl?: unknown;
-  mediaType?: unknown;
-  cover?: unknown;
-  som?: unknown;
-  duracao?: unknown;
 }
 
 export interface ApiErrorBody {

@@ -1,12 +1,12 @@
 # Sticker Maker
 
-Hub local, gratuito e sem login para publicar e visualizar imagens e vídeos que podem ser usados como figurinhas. O projeto usa Next.js, React, App Router, TypeScript, Tailwind CSS e componentes shadcn/ui.
+Hub comunitário, sem login, para publicar figurinhas WebP com som Opus. O projeto usa Next.js, TypeScript, shadcn/ui, PostgreSQL e Storage do Supabase.
 
 ## Requisitos
 
 - Node.js 20.9 ou mais recente;
 - pnpm;
-- Linux ou macOS para executar os scripts Shell fornecidos.
+- um projeto Supabase com a tabela `stickers` e os buckets `sticker-images` e `sticker-sounds`.
 
 ## Instalação
 
@@ -15,160 +15,137 @@ cd /home/agpsca/projects/sticker_maker
 ./scripts/install.sh
 ```
 
-O script `scripts/install.sh`:
+O script confere Node.js e pnpm, instala as dependências com lockfile congelado e cria um `.env` seguro quando ele ainda não existe.
 
-1. confere as versões de Node.js e pnpm;
-2. cria `data/uploads/` quando necessário;
-3. cria um `data/db.json` vazio sem sobrescrever um banco existente;
-4. instala as dependências com `pnpm install`;
-5. mostra o comando e o endereço para iniciar o projeto.
+## Configuração do Supabase
 
-O mesmo script pode ser executado com:
+Preencha `.env` sem enviar seus valores para o Git:
 
-```bash
-pnpm run setup
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your-key
+
+SUPABASE_SECRET_KEY=sb_secret_your-key
+SUPABASE_IMAGE_BUCKET=sticker-images
+SUPABASE_SOUND_BUCKET=sticker-sounds
+
+VISITOR_HASH_SECRET=64-character-random-hex-secret
 ```
+
+A aplicação usa `SUPABASE_SECRET_KEY` somente no servidor. O valor nunca pode ser exposto em uma variável `NEXT_PUBLIC_*`.
+
+Depois de salvar o `.env`, reinicie o servidor.
 
 ## Executar
 
-Ambiente de desenvolvimento, acessível somente neste computador:
-
 ```bash
-pnpm run dev
+pnpm dev
 ```
 
 Abra <http://127.0.0.1:4173/figurinhas/>.
 
-Para permitir acesso de outros aparelhos na mesma rede local:
+Para acesso temporário pela rede local:
 
 ```bash
-pnpm run dev:network
+pnpm dev:network
 ```
 
-Depois, abra `http://IP-DO-COMPUTADOR:4173/figurinhas/`. Não exponha essa versão diretamente à internet sem adicionar moderação, rate limiting e armazenamento apropriado.
+Não exponha o modo local diretamente à internet sem rate limiting e uma interface de moderação.
 
-Produção local:
+## Validação completa
 
 ```bash
-pnpm run build
-pnpm start
+pnpm check
 ```
 
-Use `pnpm run start:network` somente quando o build precisar ficar acessível na rede local.
+O comando executa ESLint, TypeScript, testes e build de produção.
 
-## Scripts pnpm
+## Scripts
 
 | Comando | Função |
 | --- | --- |
-| `pnpm run setup` | Executa `scripts/install.sh` e prepara o projeto sem apagar dados. |
-| `pnpm run dev` | Inicia o Next.js em desenvolvimento em `127.0.0.1:4173`. |
-| `pnpm run dev:network` | Inicia o desenvolvimento em `0.0.0.0:4173` para a rede local. |
-| `pnpm run build` | Cria o build de produção do Next.js. |
-| `pnpm start` | Executa o build em `127.0.0.1:4173`. |
-| `pnpm run start:network` | Executa o build em `0.0.0.0:4173`. |
-| `pnpm run lint` | Verifica os arquivos com ESLint e as regras do Next.js. |
-| `pnpm run typecheck` | Valida os tipos TypeScript sem gerar arquivos. |
-| `pnpm test` | Executa os testes TypeScript com `tsx` e `node:test`. |
-| `pnpm run check` | Executa lint, tipos, testes e build, nesta ordem. |
-| `pnpm run cleanup` | Remove somente caches e artefatos gerados. Preserva dependências e dados. |
+| `pnpm setup` | Executa o instalador local. |
+| `pnpm dev` | Inicia em `127.0.0.1:4173`. |
+| `pnpm dev:network` | Permite acesso pela rede local. |
+| `pnpm build` | Cria o build de produção. |
+| `pnpm start` | Executa o build localmente. |
+| `pnpm lint` | Executa ESLint. |
+| `pnpm typecheck` | Valida os tipos. |
+| `pnpm test` | Executa os testes TypeScript. |
+| `pnpm check` | Executa todas as validações. |
+| `pnpm cleanup` | Remove caches locais sem alterar o Supabase. |
 
-## Limpeza
+## Formatos aceitos
 
-Limpeza segura de `.next/`, `out/`, `coverage/` e arquivos `*.tsbuildinfo`:
+### Figurinha
 
-```bash
-./scripts/cleanup.sh
-# ou
-pnpm run cleanup
-```
+- extensão `.webp`;
+- formato real WebP;
+- exatamente 512 × 512 pixels;
+- estática: até 100 KB;
+- animada: até 500 KB;
+- animação de até 10 segundos;
+- cada quadro animado com pelo menos 8 ms.
 
-Para apagar todas as figurinhas, uploads e metadados locais:
+### Som
 
-```bash
-./scripts/cleanup.sh --data
-```
+- extensão `.opus`;
+- codec Opus em contêiner Ogg;
+- até 1 MB;
+- duração máxima de 10 segundos.
 
-A opção `--data` pede confirmação. Em automação sem terminal interativo, a confirmação precisa ser explícita:
+O servidor valida o conteúdo real. Extensão e MIME declarados pelo navegador não são considerados suficientes.
 
-```bash
-./scripts/cleanup.sh --data --yes
-```
+## Fluxo
 
-Essa operação não pode ser desfeita fora de um backup. O script preserva `data/uploads/.gitkeep` e recria um banco vazio válido.
+1. O navegador envia nome, autor, WebP e Opus para `POST /figurinhas/api/figurinhas`.
+2. O servidor valida origem, tamanhos, formatos, dimensões, animação, codec e duração.
+3. O servidor cria um hash HMAC do cookie anônimo do visitante.
+4. O WebP vai para `sticker-images/<uuid>/sticker.webp`.
+5. O Opus vai para `sticker-sounds/<uuid>/sound.opus`.
+6. Os metadados são inseridos em `public.stickers` com status `pending`.
+7. O trigger do banco registra o evento em `public.stickers_logs`.
+8. O uploader vê o próprio envio pendente; os demais visitantes veem somente itens `approved`.
 
-## Estrutura do projeto
-
-| Caminho | O que contém |
-| --- | --- |
-| `app/` | Rotas, páginas, layout, estilos globais e endpoints do App Router. |
-| `app/api/figurinhas/route.ts` | Lista e cria figurinhas. |
-| `app/api/figurinhas/[id]/route.ts` | Exclui uma figurinha pertencente ao navegador atual. |
-| `app/api/upload/route.ts` | Recebe e valida imagens ou vídeos de até 60 MB. |
-| `app/media/[fileName]/route.ts` | Entrega mídia autorizada e aceita requisições HTTP Range para vídeos. |
-| `components/` | Componentes React da galeria, formulário de criação e navegação. |
-| `components/ui/` | Componentes shadcn/ui instalados como código-fonte TypeScript. |
-| `components.json` | Configuração do shadcn/ui com o preset Radix Nova. |
-| `lib/client/` | Cliente HTTP usado no navegador. |
-| `lib/server/` | Banco JSON, regras de negócio, validação de mídia e utilitários HTTP do servidor. |
-| `lib/constants.ts` | Caminho-base, limites e tipos de mídia compartilhados. |
-| `lib/types.ts` | Contratos TypeScript compartilhados entre cliente e servidor. |
-| `data/db.json` | Metadados locais. O arquivo não entra no Git. |
-| `data/uploads/` | Arquivos enviados e capas geradas. Os uploads não entram no Git. |
-| `scripts/install.sh` | Instala dependências e prepara os diretórios de dados. |
-| `scripts/cleanup.sh` | Remove artefatos; com `--data`, redefine também os dados locais. |
-| `test/` | Testes unitários TypeScript. |
-| `pnpm-lock.yaml` | Versões exatas das dependências instaladas pelo pnpm. |
-| `pnpm-workspace.yaml` | Permissões de build de dependências e políticas do pnpm. |
-| `postcss.config.mjs` | Integra Tailwind CSS ao processamento de estilos. |
-| `next.config.ts` | Configura `/figurinhas` como caminho-base e aplica cabeçalhos de segurança. |
-| `tsconfig.json` | Ativa checagem TypeScript estrita e os tipos do Next.js. |
-| `eslint.config.mjs` | Configura ESLint com as regras recomendadas do Next.js. |
-
-## Fluxo dos dados
-
-1. O navegador envia o arquivo para `POST /figurinhas/api/upload`.
-2. O servidor confere tamanho, MIME e assinatura binária e grava o arquivo em `data/uploads/`.
-3. O navegador envia título, autor, capa e referência do upload para `POST /figurinhas/api/figurinhas`.
-4. O servidor registra os metadados em `data/db.json` por arquivo temporário e renomeação atômica.
-5. A galeria consulta `GET /figurinhas/api/figurinhas`.
-6. A mídia é entregue por `/figurinhas/media/<arquivo>` somente quando o item é público ou pertence ao navegador atual.
+Se uma etapa falhar, a API tenta remover os arquivos já enviados para não deixar objetos órfãos.
 
 ## Identificação anônima
 
-Não há conta nem senha. O servidor cria um cookie `HttpOnly` chamado `fig_visitor`, com um UUID aleatório. Esse identificador reconhece os uploads do mesmo navegador e libera a exclusão.
+O servidor cria o cookie HttpOnly `fig_visitor`. O UUID do cookie nunca é salvo diretamente no banco. A API calcula:
 
-Se o cookie for apagado, o navegador deixa de ser reconhecido como dono dos uploads anteriores.
+```text
+HMAC-SHA256(fig_visitor, VISITOR_HASH_SECRET)
+```
 
-## O que funciona
+O resultado vai para `owner_hash` e autoriza a exclusão pelo mesmo navegador. Trocar `VISITOR_HASH_SECRET` invalida o reconhecimento de propriedade dos envios existentes.
 
-- galeria pública de figurinhas;
-- busca por título ou autor;
-- upload de JPG, PNG, WebP, MP4, WebM ou MOV, até 60 MB;
-- prévia e captura de capa no navegador;
-- reprodução do arquivo original;
-- crédito opcional com nome ou `@` do autor;
-- exclusão do próprio upload no mesmo navegador;
-- persistência local em JSON;
-- remoção de uploads abandonados há mais de uma hora;
-- cancelamento de upload e requisições quando a tela é desmontada.
+## Estrutura principal
+
+| Caminho | Responsabilidade |
+| --- | --- |
+| `app/api/figurinhas/route.ts` | Lista e cria figurinhas. |
+| `app/api/figurinhas/[id]/route.ts` | Exclui um envio do navegador proprietário. |
+| `components/gallery.tsx` | Galeria, reprodução do som e exclusão. |
+| `components/sticker-creator.tsx` | Formulário WebP + Opus. |
+| `lib/server/supabase.ts` | Cliente administrativo e validação do ambiente. |
+| `lib/server/stickers.ts` | Regras de banco e Storage. |
+| `lib/server/sticker-media.ts` | Validação binária com Sharp e music-metadata. |
+| `lib/server/http.ts` | Cookie anônimo, origem e erros HTTP. |
+| `components/ui/` | Componentes shadcn/ui. |
+| `.env.example` | Modelo de configuração sem segredos. |
 
 ## Segurança aplicada
 
-- valores dinâmicos são renderizados pelo React, sem HTML injetado;
-- uploads e JSON têm limite de tamanho;
-- MIME e assinatura binária do arquivo são validados;
-- somente o navegador proprietário pode excluir o item ou abrir um upload ainda não publicado;
-- requisições mutáveis conferem a origem quando o cabeçalho `Origin` está presente;
-- o banco é gravado por arquivo temporário e renomeação;
-- o Next.js envia CSP, `nosniff`, bloqueio de frames e política de referência;
-- o servidor local escuta somente em `127.0.0.1` nos comandos padrão.
+- `SUPABASE_SECRET_KEY` permanece no servidor;
+- RLS permite leitura pública apenas de registros aprovados;
+- mutações passam pelas Route Handlers do Next.js;
+- o proprietário é identificado por hash, não pelo nome público;
+- imagem e áudio são validados antes do upload;
+- caminhos do Storage usam UUID gerado pelo servidor;
+- requisições mutáveis validam o cabeçalho `Origin`;
+- CSP permite mídia somente da própria aplicação e do Supabase;
+- `.env` é ignorado pelo Git.
 
 ## Limites atuais
 
-Esta versão funciona como hub e armazenamento local. Ela ainda não:
-
-- baixa vídeos de redes sociais;
-- corta ou converte mídia para WebP animado;
-- gera um pacote real de figurinhas do WhatsApp;
-- publica em canais do WhatsApp;
-- oferece moderação, autenticação, rate limiting ou armazenamento externo.
+O hub publica, exibe, reproduz e remove os pares WebP + Opus. Ele ainda não possui painel de moderação, conversão automática de mídia, rate limiting ou aplicativo móvel para adicionar pacotes diretamente ao WhatsApp.
