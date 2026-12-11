@@ -5,6 +5,7 @@ import { validateStickerImage, validateStickerSound } from '@/lib/server/sticker
 
 interface StickerRow {
   id: string;
+  user_id: string | null;
   name: string;
   uploader_name: string;
   image_bucket: string;
@@ -38,23 +39,23 @@ export class StickerServiceError extends Error {
   }
 }
 
+const STICKER_COLUMNS = 'id,user_id,name,uploader_name,image_bucket,image_path,image_size_bytes,sound_bucket,sound_path,sound_size_bytes,is_animated,sound_duration_ms,owner_hash,status,uploaded_at';
+
 function cleanText(value: unknown, maximum: number, fallback = ''): string {
-  const result = String(value ?? '')
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .trim()
-    .slice(0, maximum);
+  const result = String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, maximum);
   return result || fallback;
 }
 
-function ownerHash(visitorId: string): string {
-  return createHmac('sha256', getSupabaseConfig().visitorHashSecret).update(visitorId).digest('hex');
+function ownershipHash(userId: string): string {
+  return createHmac('sha256', getSupabaseConfig().ownerHashSecret).update(userId).digest('hex');
 }
 
 function publicUrl(bucket: string, objectPath: string): string {
   return getSupabaseAdmin().storage.from(bucket).getPublicUrl(objectPath).data.publicUrl;
 }
 
-function stickerView(sticker: StickerRow, viewerHash: string): StickerView {
+function stickerView(sticker: StickerRow, userId: string | null, admin: boolean): StickerView {
+  const mine = Boolean(userId && sticker.user_id === userId);
   return {
     id: sticker.id,
     titulo: sticker.name,
@@ -64,39 +65,35 @@ function stickerView(sticker: StickerRow, viewerHash: string): StickerView {
     animada: sticker.is_animated,
     segundos: sticker.sound_duration_ms / 1000,
     quando: sticker.uploaded_at,
-    meu: sticker.owner_hash === viewerHash,
+    meu: mine,
+    podeApagar: mine || admin,
     status: sticker.status,
   };
 }
 
-export async function listStickers(visitorId: string, search: string): Promise<StickerView[]> {
-  const viewerHash = ownerHash(visitorId);
-  const { data, error } = await getSupabaseAdmin()
-    .from('stickers')
-    .select('id,name,uploader_name,image_bucket,image_path,image_size_bytes,sound_bucket,sound_path,sound_size_bytes,is_animated,sound_duration_ms,owner_hash,status,uploaded_at')
-    .order('uploaded_at', { ascending: false })
-    .limit(200);
-
+async function fetchRows(status?: StickerStatus): Promise<StickerRow[]> {
+  let query = getSupabaseAdmin().from('stickers').select(STICKER_COLUMNS).order('uploaded_at', { ascending: false }).limit(200);
+  if (status) query = query.eq('status', status);
+  const { data, error } = await query;
   if (error) throw new StickerServiceError(`Não foi possível consultar o Supabase: ${error.message}`, 502, 'SUPABASE_QUERY_ERROR');
-
-  const query = cleanText(search, 80).toLocaleLowerCase('pt-BR');
-  return (data as StickerRow[])
-    .filter((item) => item.status === 'approved' || item.owner_hash === viewerHash)
-    .filter((item) => !query || `${item.name} ${item.uploader_name}`.toLocaleLowerCase('pt-BR').includes(query))
-    .map((item) => stickerView(item, viewerHash));
+  return data as StickerRow[];
 }
 
-export async function createSticker(
-  fields: NewStickerFields,
-  files: NewStickerFiles,
-  visitorId: string,
-): Promise<StickerView> {
-  if (!files.imageName.toLowerCase().endsWith('.webp')) {
-    throw new StickerServiceError('A figurinha precisa ter a extensão .webp.', 415);
-  }
-  if (!files.soundName.toLowerCase().endsWith('.opus')) {
-    throw new StickerServiceError('O som precisa ter a extensão .opus.', 415);
-  }
+export async function listStickers(userId: string | null, admin: boolean, search: string): Promise<StickerView[]> {
+  const query = cleanText(search, 80).toLocaleLowerCase('pt-BR');
+  return (await fetchRows())
+    .filter((item) => item.status === 'approved' || (userId && item.user_id === userId))
+    .filter((item) => !query || `${item.name} ${item.uploader_name}`.toLocaleLowerCase('pt-BR').includes(query))
+    .map((item) => stickerView(item, userId, admin));
+}
+
+export async function listPendingStickers(userId: string): Promise<StickerView[]> {
+  return (await fetchRows('pending')).map((item) => stickerView(item, userId, true));
+}
+
+export async function createSticker(fields: NewStickerFields, files: NewStickerFiles, userId: string): Promise<StickerView> {
+  if (!files.imageName.toLowerCase().endsWith('.webp')) throw new StickerServiceError('A figurinha precisa ter a extensão .webp.', 415);
+  if (!files.soundName.toLowerCase().endsWith('.opus')) throw new StickerServiceError('O som precisa ter a extensão .opus.', 415);
 
   let imageMetadata;
   let soundMetadata;
@@ -118,18 +115,10 @@ export async function createSticker(
   const imagePath = `${id}/sticker.webp`;
   const soundPath = `${id}/sound.opus`;
 
-  const imageUpload = await supabase.storage.from(config.imageBucket).upload(imagePath, files.image, {
-    contentType: 'image/webp',
-    upsert: false,
-  });
-  if (imageUpload.error) {
-    throw new StickerServiceError(`Não foi possível enviar a figurinha: ${imageUpload.error.message}`, 502, 'STORAGE_UPLOAD_ERROR');
-  }
+  const imageUpload = await supabase.storage.from(config.imageBucket).upload(imagePath, files.image, { contentType: 'image/webp', upsert: false });
+  if (imageUpload.error) throw new StickerServiceError(`Não foi possível enviar a figurinha: ${imageUpload.error.message}`, 502, 'STORAGE_UPLOAD_ERROR');
 
-  const soundUpload = await supabase.storage.from(config.soundBucket).upload(soundPath, files.sound, {
-    contentType: 'audio/ogg',
-    upsert: false,
-  });
+  const soundUpload = await supabase.storage.from(config.soundBucket).upload(soundPath, files.sound, { contentType: 'audio/ogg', upsert: false });
   if (soundUpload.error) {
     await supabase.storage.from(config.imageBucket).remove([imagePath]);
     throw new StickerServiceError(`Não foi possível enviar o som: ${soundUpload.error.message}`, 502, 'STORAGE_UPLOAD_ERROR');
@@ -137,6 +126,7 @@ export async function createSticker(
 
   const row = {
     id,
+    user_id: userId,
     name,
     uploader_name: uploaderName,
     image_bucket: config.imageBucket,
@@ -147,7 +137,7 @@ export async function createSticker(
     sound_size_bytes: files.sound.length,
     is_animated: imageMetadata.isAnimated,
     sound_duration_ms: soundMetadata.durationMs,
-    owner_hash: ownerHash(visitorId),
+    owner_hash: ownershipHash(userId),
     status: 'pending' as const,
   };
 
@@ -159,28 +149,33 @@ export async function createSticker(
     ]);
     throw new StickerServiceError(`Não foi possível salvar a figurinha: ${error.message}`, 502, 'SUPABASE_INSERT_ERROR');
   }
-
-  return stickerView(data as StickerRow, row.owner_hash);
+  return stickerView(data as StickerRow, userId, false);
 }
 
-export async function deleteSticker(id: string, visitorId: string | null): Promise<void> {
-  if (!visitorId) throw new StickerServiceError('Este navegador não é o dono da figurinha.', 403);
+export async function updateStickerStatus(id: string, status: Exclude<StickerStatus, 'pending'>): Promise<void> {
+  const { data, error } = await getSupabaseAdmin().from('stickers').update({ status }).eq('id', id).select('id').maybeSingle();
+  if (error) throw new StickerServiceError(`Não foi possível atualizar a figurinha: ${error.message}`, 502);
+  if (!data) throw new StickerServiceError('Figurinha não encontrada.', 404);
+}
+
+export async function deleteSticker(id: string, userId: string, admin: boolean): Promise<void> {
   const supabase = getSupabaseAdmin();
-  const hash = ownerHash(visitorId);
   const { data, error } = await supabase.from('stickers').select('*').eq('id', id).maybeSingle();
   if (error) throw new StickerServiceError(`Não foi possível consultar a figurinha: ${error.message}`, 502);
   if (!data) throw new StickerServiceError('Figurinha não encontrada.', 404);
   const sticker = data as StickerRow;
-  if (sticker.owner_hash !== hash) throw new StickerServiceError('Você só pode apagar figurinhas enviadas neste navegador.', 403);
+  if (!admin && sticker.user_id !== userId) throw new StickerServiceError('Você só pode apagar suas próprias figurinhas.', 403);
 
-  const deletion = await supabase.from('stickers').delete().eq('id', id).eq('owner_hash', hash);
-  if (deletion.error) throw new StickerServiceError(`Não foi possível apagar a figurinha: ${deletion.error.message}`, 502);
+  let deletion = supabase.from('stickers').delete().eq('id', id);
+  if (!admin) deletion = deletion.eq('user_id', userId);
+  const result = await deletion;
+  if (result.error) throw new StickerServiceError(`Não foi possível apagar a figurinha: ${result.error.message}`, 502);
 
-  const results = await Promise.all([
+  const removals = await Promise.all([
     supabase.storage.from(sticker.image_bucket).remove([sticker.image_path]),
     supabase.storage.from(sticker.sound_bucket).remove([sticker.sound_path]),
   ]);
-  for (const result of results) {
-    if (result.error) console.error('Não foi possível remover um arquivo do Storage:', result.error.message);
+  for (const removal of removals) {
+    if (removal.error) console.error('Não foi possível remover um arquivo do Storage:', removal.error.message);
   }
 }

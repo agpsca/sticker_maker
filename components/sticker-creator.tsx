@@ -147,7 +147,7 @@ export function StickerCreator() {
   return (
     <div className="space-y-8">
       <div className="space-y-3">
-        <Badge variant="secondary">WebP + Opus · sem cadastro</Badge>
+        <Badge variant="secondary">WebP + Opus · conta autenticada</Badge>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Publique uma figurinha com som</h1>
         <p className="max-w-2xl text-pretty text-muted-foreground">Envie uma figurinha compatível com o WhatsApp e um áudio Opus de até 10 segundos.</p>
       </div>

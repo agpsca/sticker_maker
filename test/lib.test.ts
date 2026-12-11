@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
-import { isValidVisitorId } from '../lib/server/http.ts';
 import { validateStickerImage, validateStickerSound } from '../lib/server/sticker-media.ts';
 
 test('aceita uma figurinha WebP estática de 512 por 512', async () => {
@@ -32,10 +31,4 @@ test('rejeita uma figurinha com dimensões incompatíveis', async () => {
 
 test('rejeita conteúdo que não seja áudio Opus', async () => {
   await assert.rejects(validateStickerSound(Buffer.from('arquivo inválido')), /Opus/);
-});
-
-test('valida o identificador anônimo', () => {
-  assert.equal(isValidVisitorId('3b241101-e2bb-4255-8caf-4136c566a962'), true);
-  assert.equal(isValidVisitorId('abc'), false);
-  assert.equal(isValidVisitorId(undefined), false);
 });

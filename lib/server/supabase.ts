@@ -5,7 +5,7 @@ interface SupabaseConfig {
   secretKey: string;
   imageBucket: string;
   soundBucket: string;
-  visitorHashSecret: string;
+  ownerHashSecret: string;
 }
 
 let client: SupabaseClient | undefined;
@@ -20,9 +20,9 @@ function required(value: string | undefined, name: string): string {
 export function getSupabaseConfig(): SupabaseConfig {
   if (cachedConfig) return cachedConfig;
 
-  const visitorHashSecret = required(process.env.VISITOR_HASH_SECRET, 'VISITOR_HASH_SECRET');
-  if (visitorHashSecret.length < 32) {
-    throw new Error('VISITOR_HASH_SECRET precisa ter pelo menos 32 caracteres.');
+  const ownerHashSecret = required(process.env.OWNER_HASH_SECRET || process.env.VISITOR_HASH_SECRET, 'OWNER_HASH_SECRET');
+  if (ownerHashSecret.length < 32) {
+    throw new Error('OWNER_HASH_SECRET precisa ter pelo menos 32 caracteres.');
   }
 
   cachedConfig = {
@@ -33,7 +33,7 @@ export function getSupabaseConfig(): SupabaseConfig {
     ),
     imageBucket: process.env.SUPABASE_IMAGE_BUCKET?.trim() || 'sticker-images',
     soundBucket: process.env.SUPABASE_SOUND_BUCKET?.trim() || 'sticker-sounds',
-    visitorHashSecret,
+    ownerHashSecret,
   };
 
   return cachedConfig;

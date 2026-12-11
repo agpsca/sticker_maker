@@ -10,6 +10,7 @@ export interface StickerView {
   segundos: number;
   quando: string;
   meu: boolean;
+  podeApagar: boolean;
   status: StickerStatus;
 }
 

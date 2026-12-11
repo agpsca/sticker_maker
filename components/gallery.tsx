@@ -78,7 +78,7 @@ function StickerCard({ item, onOpen, onDelete }: { item: StickerView; onOpen: ()
         <CardDescription className="flex items-center gap-1"><CalendarDays className="size-3.5" />{formatDate(item.quando)}</CardDescription>
         {item.meu && item.status !== 'approved' && <Badge className="mt-1 w-fit" variant={item.status === 'rejected' ? 'destructive' : 'outline'}>{item.status === 'pending' ? 'Aguardando aprovação' : 'Rejeitada'}</Badge>}
       </CardHeader>
-      {item.meu && (
+      {item.podeApagar && (
         <CardContent className="mt-auto pb-4">
           <AlertDialog>
             <AlertDialogTrigger asChild><Button className="w-full" variant="destructive" size="sm"><Trash2 data-icon="inline-start" />Apagar envio</Button></AlertDialogTrigger>
@@ -149,7 +149,7 @@ export function Gallery() {
     <div className="space-y-8">
       <section className="grid gap-6 rounded-3xl border bg-gradient-to-br from-primary/15 via-card to-card p-6 shadow-sm sm:p-10 lg:grid-cols-[1fr_auto] lg:items-end">
         <div className="space-y-4">
-          <Badge variant="secondary">Figurinhas com som · sem login</Badge>
+          <Badge variant="secondary">Figurinhas com som · comunidade</Badge>
           <div className="space-y-2">
             <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-5xl">Hub comunitário de figurinhas com som</h1>
             <p className="max-w-2xl text-pretty text-muted-foreground">Descubra figurinhas da comunidade, toque para ouvir e envie suas combinações de WebP com Opus.</p>

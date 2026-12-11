@@ -1,0 +1,20 @@
+import { NextResponse } from 'next/server';
+import { apiError } from '@/lib/server/http';
+import { getAuthContext } from '@/lib/server/auth';
+import { listPendingStickers, StickerServiceError } from '@/lib/server/stickers';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function GET(): Promise<NextResponse> {
+  try {
+    const { user, admin } = await getAuthContext();
+    if (!user) return apiError(401, 'Autenticação necessária.', 'AUTH_REQUIRED');
+    if (!admin) return apiError(403, 'Acesso restrito a administradores.', 'ADMIN_REQUIRED');
+    return NextResponse.json({ itens: await listPendingStickers(user.id) });
+  } catch (error) {
+    if (error instanceof StickerServiceError) return apiError(error.status, error.message, error.code);
+    console.error(error);
+    return apiError(500, 'Erro interno do servidor.');
+  }
+}
