@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { NextRequest } from 'next/server';
+import { GET as listPendingStickers } from '../app/api/admin/stickers/route.ts';
+import { PATCH as updateProfile } from '../app/api/profile/route.ts';
+import { DELETE as deleteSticker } from '../app/api/figurinhas/[id]/route.ts';
+import { POST as createSticker } from '../app/api/figurinhas/route.ts';
+
+async function withoutSupabasePublicConfig<T>(callback: () => Promise<T>): Promise<T> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  try {
+    return await callback();
+  } finally {
+    if (url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = url;
+    if (key === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = key;
+  }
+}
+
+test('nega a fila de moderação sem autenticação', async () => {
+  const response = await withoutSupabasePublicConfig(() => listPendingStickers());
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), {
+    erro: 'Autenticação necessária.',
+    codigo: 'AUTH_REQUIRED',
+  });
+});
+
+test('nega publicação sem autenticação', async () => {
+  const request = new NextRequest('http://localhost/api/figurinhas', {
+    method: 'POST',
+    headers: { host: 'localhost', origin: 'http://localhost' },
+  });
+  const response = await withoutSupabasePublicConfig(() => createSticker(request));
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), {
+    erro: 'Entre na sua conta para publicar.',
+    codigo: 'AUTH_REQUIRED',
+  });
+});
+
+test('nega exclusão sem autenticação', async () => {
+  const request = new NextRequest('http://localhost/api/figurinhas/2a17c49e-5f36-4d67-b8f1-9cbf750cf752', {
+    method: 'DELETE',
+    headers: { host: 'localhost', origin: 'http://localhost' },
+  });
+  const response = await withoutSupabasePublicConfig(() => deleteSticker(request, {
+    params: Promise.resolve({ id: '2a17c49e-5f36-4d67-b8f1-9cbf750cf752' }),
+  }));
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), {
+    erro: 'Entre na sua conta para excluir.',
+    codigo: 'AUTH_REQUIRED',
+  });
+});
+
+test('nega edição de perfil sem autenticação', async () => {
+  const request = new NextRequest('http://localhost/api/profile', {
+    method: 'PATCH',
+    headers: {
+      host: 'localhost',
+      origin: 'http://localhost',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ username: 'agpsca' }),
+  });
+  const response = await withoutSupabasePublicConfig(() => updateProfile(request));
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), {
+    erro: 'Entre na sua conta para editar o perfil.',
+    codigo: 'AUTH_REQUIRED',
+  });
+});
+
+test('nega mutação enviada por outra origem', async () => {
+  const request = new NextRequest('http://localhost/api/figurinhas', {
+    method: 'POST',
+    headers: { host: 'localhost', origin: 'https://example.com' },
+  });
+  const response = await createSticker(request);
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    erro: 'Origem da requisição não permitida.',
+    codigo: 'ORIGEM_INVALIDA',
+  });
+});

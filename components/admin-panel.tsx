@@ -53,7 +53,7 @@ export function AdminPanel() {
             <Card key={item.id} className="py-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className="aspect-square w-full bg-black object-contain" src={item.imageUrl} alt={item.titulo} />
-              <CardHeader><CardTitle>{item.titulo}</CardTitle><CardDescription>@{item.autor} · {item.segundos.toFixed(1)} s</CardDescription></CardHeader>
+              <CardHeader><CardTitle>{item.titulo}</CardTitle><CardDescription>Enviado por: @{item.autor} · {item.segundos.toFixed(1)} s</CardDescription></CardHeader>
               <CardContent><audio className="w-full" src={item.soundUrl} controls preload="metadata" /></CardContent>
               <CardFooter className="grid grid-cols-3 gap-2 py-3">
                 <Button size="sm" disabled={Boolean(workingId)} onClick={() => moderate(item, 'approved')}>{workingId === item.id ? <LoaderCircle className="animate-spin" /> : <Check />}Aprovar</Button>

@@ -12,15 +12,28 @@ export async function getCurrentUser(): Promise<User | null> {
 
 export async function isAdmin(userId: string): Promise<boolean> {
   const { data, error } = await getSupabaseAdmin()
-    .from('admin_users')
+    .from('user_roles')
     .select('user_id')
     .eq('user_id', userId)
+    .eq('role', 'admin')
     .maybeSingle();
   if (error) throw new Error(`Não foi possível verificar o administrador: ${error.message}`);
   return Boolean(data);
 }
 
-export async function getAuthContext(): Promise<{ user: User | null; admin: boolean }> {
+export async function getUsername(userId: string): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from('profiles')
+    .select('username')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw new Error(`Não foi possível consultar o perfil: ${error.message}`);
+  return data?.username || null;
+}
+
+export async function getAuthContext(): Promise<{ user: User | null; admin: boolean; username: string | null }> {
   const user = await getCurrentUser();
-  return { user, admin: user ? await isAdmin(user.id) : false };
+  if (!user) return { user: null, admin: false, username: null };
+  const [admin, username] = await Promise.all([isAdmin(user.id), getUsername(user.id)]);
+  return { user, admin, username };
 }

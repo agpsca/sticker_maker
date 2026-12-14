@@ -34,15 +34,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (Number.isFinite(announcedSize) && announcedSize > MAX_FORM_UPLOAD_BYTES) return apiError(413, 'A figurinha e o som ultrapassam o limite permitido.');
 
   try {
-    const { user } = await getAuthContext();
+    const { user, username } = await getAuthContext();
     if (!user) return apiError(401, 'Entre na sua conta para publicar.', 'AUTH_REQUIRED');
+    if (!username) return apiError(403, 'Sua conta ainda não possui um nome de usuário.', 'PROFILE_REQUIRED');
     const form = await request.formData();
     const image = form.get('image');
     const sound = form.get('sound');
     if (!(image instanceof File) || !(sound instanceof File)) return apiError(400, 'Envie uma figurinha WebP e um som Opus.');
 
     const item = await createSticker(
-      { name: form.get('name'), uploaderName: form.get('uploaderName') },
+      { name: form.get('name') },
       {
         image: Buffer.from(await image.arrayBuffer()),
         sound: Buffer.from(await sound.arrayBuffer()),
@@ -50,6 +51,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         soundName: sound.name,
       },
       user.id,
+      username,
     );
     return NextResponse.json({ item }, { status: 201 });
   } catch (error) {

@@ -30,7 +30,6 @@ export interface NewStickerFiles {
 
 export interface NewStickerFields {
   name: unknown;
-  uploaderName: unknown;
 }
 
 export class StickerServiceError extends Error {
@@ -54,6 +53,10 @@ function publicUrl(bucket: string, objectPath: string): string {
   return getSupabaseAdmin().storage.from(bucket).getPublicUrl(objectPath).data.publicUrl;
 }
 
+export function canDeleteSticker(stickerUserId: string | null, userId: string | null, admin: boolean): boolean {
+  return admin || Boolean(userId && stickerUserId === userId);
+}
+
 function stickerView(sticker: StickerRow, userId: string | null, admin: boolean): StickerView {
   const mine = Boolean(userId && sticker.user_id === userId);
   return {
@@ -66,7 +69,7 @@ function stickerView(sticker: StickerRow, userId: string | null, admin: boolean)
     segundos: sticker.sound_duration_ms / 1000,
     quando: sticker.uploaded_at,
     meu: mine,
-    podeApagar: mine || admin,
+    podeApagar: canDeleteSticker(sticker.user_id, userId, admin),
     status: sticker.status,
   };
 }
@@ -91,7 +94,7 @@ export async function listPendingStickers(userId: string): Promise<StickerView[]
   return (await fetchRows('pending')).map((item) => stickerView(item, userId, true));
 }
 
-export async function createSticker(fields: NewStickerFields, files: NewStickerFiles, userId: string): Promise<StickerView> {
+export async function createSticker(fields: NewStickerFields, files: NewStickerFiles, userId: string, username: string): Promise<StickerView> {
   if (!files.imageName.toLowerCase().endsWith('.webp')) throw new StickerServiceError('A figurinha precisa ter a extensão .webp.', 415);
   if (!files.soundName.toLowerCase().endsWith('.opus')) throw new StickerServiceError('O som precisa ter a extensão .opus.', 415);
 
@@ -108,7 +111,9 @@ export async function createSticker(fields: NewStickerFields, files: NewStickerF
 
   const name = cleanText(fields.name, 60);
   if (!name) throw new StickerServiceError('Informe o nome da figurinha.', 400);
-  const uploaderName = cleanText(fields.uploaderName, 30, 'Anonymous').replace(/^@+/, '') || 'Anonymous';
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    throw new StickerServiceError('O nome de usuário da conta é inválido.', 403, 'INVALID_PROFILE');
+  }
   const config = getSupabaseConfig();
   const supabase = getSupabaseAdmin();
   const id = randomUUID();
@@ -128,7 +133,7 @@ export async function createSticker(fields: NewStickerFields, files: NewStickerF
     id,
     user_id: userId,
     name,
-    uploader_name: uploaderName,
+    uploader_name: username,
     image_bucket: config.imageBucket,
     image_path: imagePath,
     image_size_bytes: files.image.length,
@@ -164,12 +169,17 @@ export async function deleteSticker(id: string, userId: string, admin: boolean):
   if (error) throw new StickerServiceError(`Não foi possível consultar a figurinha: ${error.message}`, 502);
   if (!data) throw new StickerServiceError('Figurinha não encontrada.', 404);
   const sticker = data as StickerRow;
-  if (!admin && sticker.user_id !== userId) throw new StickerServiceError('Você só pode apagar suas próprias figurinhas.', 403);
+  if (!canDeleteSticker(sticker.user_id, userId, admin)) {
+    throw new StickerServiceError('Você só pode apagar suas próprias figurinhas.', 403);
+  }
 
   let deletion = supabase.from('stickers').delete().eq('id', id);
   if (!admin) deletion = deletion.eq('user_id', userId);
-  const result = await deletion;
-  if (result.error) throw new StickerServiceError(`Não foi possível apagar a figurinha: ${result.error.message}`, 502);
+  const { data: deleted, error: deletionError } = await deletion.select('id').maybeSingle();
+  if (deletionError) throw new StickerServiceError(`Não foi possível apagar a figurinha: ${deletionError.message}`, 502);
+  if (!deleted) {
+    throw new StickerServiceError('A figurinha mudou ou já foi excluída. Atualize a página e tente novamente.', 409, 'DELETE_CONFLICT');
+  }
 
   const removals = await Promise.all([
     supabase.storage.from(sticker.image_bucket).remove([sticker.image_path]),

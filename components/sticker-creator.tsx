@@ -10,7 +10,6 @@ import {
   LoaderCircle,
   Music2,
   Upload,
-  UserRound,
   XCircle,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/client/api';
@@ -37,7 +36,6 @@ function errorMessage(error: unknown): string {
 
 export function StickerCreator() {
   const router = useRouter();
-  const uploaderInput = useRef<HTMLInputElement>(null);
   const operationController = useRef<AbortController | null>(null);
   const redirectTimer = useRef<number | null>(null);
   const [image, setImage] = useState<SelectedFile | null>(null);
@@ -48,7 +46,6 @@ export function StickerCreator() {
   const [messageKind, setMessageKind] = useState<MessageKind>('');
 
   useEffect(() => {
-    if (uploaderInput.current) uploaderInput.current.value = localStorage.getItem('figurinhas-autor') || '';
     return () => {
       operationController.current?.abort();
       if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
@@ -116,11 +113,8 @@ export function StickerCreator() {
     setMessageKind('');
 
     try {
-      const uploaderName = uploaderInput.current?.value.trim() || '';
-      if (uploaderName) localStorage.setItem('figurinhas-autor', uploaderName);
       const body = new FormData();
       body.append('name', name);
-      body.append('uploaderName', uploaderName);
       body.append('image', image.file);
       body.append('sound', sound.file);
 
@@ -201,14 +195,6 @@ export function StickerCreator() {
                 <Label htmlFor="sticker-name">Nome</Label>
                 <Input id="sticker-name" type="text" maxLength={60} required placeholder="Ex.: risada do cachorro" value={name} disabled={submitting} onChange={(event) => setName(event.target.value)} />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="sticker-uploader">Crédito de quem enviou</Label>
-                <div className="relative">
-                  <UserRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input className="pl-9" id="sticker-uploader" ref={uploaderInput} type="text" maxLength={30} placeholder="Seu nome ou @ (opcional)" disabled={submitting} />
-                </div>
-              </div>
-
               <Alert><Info /><AlertTitle>Moderação</AlertTitle><AlertDescription>O envio fica visível para você enquanto aguarda aprovação para aparecer publicamente.</AlertDescription></Alert>
               {submitting && <div className="space-y-2"><Progress value={66} /><p className="text-xs text-muted-foreground">{message}</p></div>}
               {message && messageKind === 'erro' && <Alert variant="destructive"><XCircle /><AlertTitle>Não foi possível enviar</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}

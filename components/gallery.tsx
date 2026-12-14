@@ -74,7 +74,7 @@ function StickerCard({ item, onOpen, onDelete }: { item: StickerView; onOpen: ()
       </Button>
       <CardHeader className="pt-4">
         <CardTitle className="line-clamp-2">{item.titulo}</CardTitle>
-        <CardDescription className="flex items-center gap-1"><UserRound className="size-3.5" />@{item.autor}</CardDescription>
+        <CardDescription className="flex items-center gap-1"><UserRound className="size-3.5" />Enviado por: @{item.autor}</CardDescription>
         <CardDescription className="flex items-center gap-1"><CalendarDays className="size-3.5" />{formatDate(item.quando)}</CardDescription>
         {item.meu && item.status !== 'approved' && <Badge className="mt-1 w-fit" variant={item.status === 'rejected' ? 'destructive' : 'outline'}>{item.status === 'pending' ? 'Aguardando aprovação' : 'Rejeitada'}</Badge>}
       </CardHeader>
@@ -177,7 +177,7 @@ export function Gallery() {
       <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelected(null); }}>
         {selected && (
           <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
-            <DialogHeader><DialogTitle>{selected.titulo}</DialogTitle><DialogDescription>Enviada por @{selected.autor} · som de {selected.segundos.toFixed(1)} s</DialogDescription></DialogHeader>
+            <DialogHeader><DialogTitle>{selected.titulo}</DialogTitle><DialogDescription>Enviado por: @{selected.autor} · som de {selected.segundos.toFixed(1)} s</DialogDescription></DialogHeader>
             <div className="overflow-hidden rounded-xl bg-black">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className="max-h-[65vh] w-full object-contain" src={selected.imageUrl} alt={selected.titulo} />

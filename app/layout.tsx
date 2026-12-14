@@ -19,11 +19,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { colorScheme: 'dark', themeColor: '#08140d' };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  const { user, admin } = await getAuthContext();
+  const { user, admin, username } = await getAuthContext();
   return (
     <html lang="pt-BR" className={cn('dark', geist.variable)}>
       <body className="flex min-h-svh flex-col bg-background text-foreground antialiased">
-        <SiteHeader userEmail={user?.email || null} admin={admin} />
+        <SiteHeader userEmail={user?.email || null} username={username} admin={admin} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
         <Separator />
         <footer className="mx-auto flex w-full max-w-6xl flex-col items-center gap-2 px-4 py-6 text-center text-sm text-muted-foreground sm:flex-row sm:justify-between sm:px-6">
