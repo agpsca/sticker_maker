@@ -28,7 +28,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <Separator />
         <footer className="mx-auto flex w-full max-w-6xl flex-col items-center gap-2 px-4 py-6 text-center text-sm text-muted-foreground sm:flex-row sm:justify-between sm:px-6">
           <span>Hub comunitário de figurinhas com som. Publique somente conteúdo que você pode compartilhar.</span>
-          <nav className="flex items-center" aria-label="Links legais"><Button asChild variant="link" size="sm"><Link href="/privacidade">Privacidade</Link></Button><Button asChild variant="link" size="sm"><Link href="/termos">Termos</Link></Button></nav>
+          <nav className="flex items-center" aria-label="Links legais"><Button asChild variant="link" size="sm"><Link href="/privacy">Privacidade</Link></Button><Button asChild variant="link" size="sm"><Link href="/terms">Termos</Link></Button></nav>
         </footer>
       </body>
     </html>

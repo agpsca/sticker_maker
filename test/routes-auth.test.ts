@@ -3,8 +3,8 @@ import test from 'node:test';
 import { NextRequest } from 'next/server';
 import { GET as listPendingStickers } from '../app/api/admin/stickers/route.ts';
 import { PATCH as updateProfile } from '../app/api/profile/route.ts';
-import { DELETE as deleteSticker } from '../app/api/figurinhas/[id]/route.ts';
-import { POST as createSticker } from '../app/api/figurinhas/route.ts';
+import { DELETE as deleteSticker } from '../app/api/stickers/[id]/route.ts';
+import { POST as createSticker } from '../app/api/stickers/route.ts';
 
 async function withoutSupabasePublicConfig<T>(callback: () => Promise<T>): Promise<T> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -31,7 +31,7 @@ test('nega a fila de moderação sem autenticação', async () => {
 });
 
 test('nega publicação sem autenticação', async () => {
-  const request = new NextRequest('http://localhost/api/figurinhas', {
+  const request = new NextRequest('http://localhost/api/stickers', {
     method: 'POST',
     headers: { host: 'localhost', origin: 'http://localhost' },
   });
@@ -44,7 +44,7 @@ test('nega publicação sem autenticação', async () => {
 });
 
 test('nega exclusão sem autenticação', async () => {
-  const request = new NextRequest('http://localhost/api/figurinhas/2a17c49e-5f36-4d67-b8f1-9cbf750cf752', {
+  const request = new NextRequest('http://localhost/api/stickers/2a17c49e-5f36-4d67-b8f1-9cbf750cf752', {
     method: 'DELETE',
     headers: { host: 'localhost', origin: 'http://localhost' },
   });
@@ -77,7 +77,7 @@ test('nega edição de perfil sem autenticação', async () => {
 });
 
 test('nega mutação enviada por outra origem', async () => {
-  const request = new NextRequest('http://localhost/api/figurinhas', {
+  const request = new NextRequest('http://localhost/api/stickers', {
     method: 'POST',
     headers: { host: 'localhost', origin: 'https://example.com' },
   });

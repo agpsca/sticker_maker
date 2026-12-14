@@ -6,6 +6,6 @@ import { getCurrentUser } from '@/lib/server/auth';
 export const metadata: Metadata = { title: 'Criar figurinha com som' };
 
 export default async function CreatePage() {
-  if (!await getCurrentUser()) redirect('/login?next=/criar');
+  if (!await getCurrentUser()) redirect('/login?next=/create');
   return <StickerCreator />;
 }

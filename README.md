@@ -69,7 +69,7 @@ on conflict (user_id) do update
 set username = excluded.username, updated_at = now();
 ```
 
-O nome deve ter de 3 a 20 caracteres e aceitar somente letras minúsculas, números e `_`. Depois da criação inicial, cada usuário pode editar o próprio nome em `/perfil`. A API obtém o UUID da sessão e nunca aceita `user_id` enviado pelo navegador.
+O nome deve ter de 3 a 20 caracteres e aceitar somente letras minúsculas, números e `_`. Depois da criação inicial, cada usuário pode editar o próprio nome em `/profile`. A API obtém o UUID da sessão e nunca aceita `user_id` enviado pelo navegador.
 
 Para permitir que a API de perfil crie ou atualize o nome, execute também:
 
@@ -87,12 +87,12 @@ Não existe página nem endpoint de cadastro no aplicativo.
 pnpm dev
 ```
 
-Abra <http://127.0.0.1:4173/figurinhas/>.
+Abra <http://127.0.0.1:4173/>.
 
 A galeria é pública. Login é obrigatório para publicar ou excluir. O painel de moderação fica em:
 
 ```text
-http://127.0.0.1:4173/figurinhas/admin
+http://127.0.0.1:4173/admin
 ```
 
 Para acesso temporário pela rede local:
@@ -117,9 +117,9 @@ OWNER_HASH_SECRET
 Depois de conectar o domínio, configure no Supabase em **Authentication → URL Configuration**:
 
 ```text
-Site URL: https://seu-dominio.com/figurinhas
-Redirect URL local: http://127.0.0.1:4173/figurinhas/perfil
-Redirect URL de produção: https://seu-dominio.com/figurinhas/perfil
+Site URL: https://seu-dominio.com
+Redirect URL local: http://127.0.0.1:4173/profile
+Redirect URL de produção: https://seu-dominio.com/profile
 ```
 
 Mantenha **Secure email change** habilitado no provedor Email. Assim, o Supabase exige as confirmações configuradas antes de substituir o endereço atual.
@@ -173,8 +173,8 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 
 ## Fluxo de publicação
 
-1. a página `/criar` exige sessão válida;
-2. o navegador envia nome, WebP e Opus para `POST /figurinhas/api/figurinhas`;
+1. a página `/create` exige sessão válida;
+2. o navegador envia nome, WebP e Opus para `POST /api/stickers`;
 3. o servidor identifica `auth.users.id` pela sessão e consulta `profiles.username`;
 4. o servidor valida origem, formatos, dimensões, codec, duração e tamanhos;
 5. WebP e Opus são enviados aos buckets usando um UUID;
@@ -187,10 +187,10 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | Caminho | Responsabilidade |
 | --- | --- |
 | `app/login/page.tsx` | Página de login, sem cadastro. |
-| `app/perfil/page.tsx` | Página protegida para editar username e solicitar troca de e-mail. |
+| `app/profile/page.tsx` | Página protegida para editar username e solicitar troca de e-mail. |
 | `app/admin/page.tsx` | Painel protegido de moderação. |
-| `app/api/figurinhas/route.ts` | Galeria e publicação autenticada. |
-| `app/api/figurinhas/[id]/route.ts` | Exclusão pelo proprietário ou administrador. |
+| `app/api/stickers/route.ts` | Galeria e publicação autenticada. |
+| `app/api/stickers/[id]/route.ts` | Exclusão pelo proprietário ou administrador. |
 | `app/api/profile/route.ts` | Atualização autenticada do username. |
 | `app/api/admin/stickers/` | Fila e ações administrativas. |
 | `components/login-form.tsx` | Login por e-mail e senha. |

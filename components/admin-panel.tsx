@@ -31,7 +31,7 @@ export function AdminPanel() {
     setWorkingId(item.id);
     setError('');
     try {
-      if (action === 'deleted') await apiRequest<{ ok: true }>(`/figurinhas/${item.id}`, { method: 'DELETE' });
+      if (action === 'deleted') await apiRequest<{ ok: true }>(`/stickers/${item.id}`, { method: 'DELETE' });
       else await apiRequest<{ ok: true }>(`/admin/stickers/${item.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: action }) });
       setItems((current) => current.filter((candidate) => candidate.id !== item.id));
     } catch (failure) {

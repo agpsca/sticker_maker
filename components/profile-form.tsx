@@ -9,7 +9,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiRequest } from '@/lib/client/api';
-import { BASE_PATH } from '@/lib/constants';
 import { getSupabaseBrowser } from '@/lib/supabase/client';
 
 interface ProfileFormProps {
@@ -49,7 +48,7 @@ export function ProfileForm({ initialEmail, initialUsername }: ProfileFormProps)
       }
 
       if (emailChanged) {
-        const emailRedirectTo = `${window.location.origin}${BASE_PATH}/perfil`;
+        const emailRedirectTo = `${window.location.origin}/profile`;
         const { error: emailError } = await getSupabaseBrowser().auth.updateUser(
           { email: normalizedEmail },
           { emailRedirectTo },

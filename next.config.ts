@@ -19,19 +19,8 @@ const contentSecurityPolicy = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
-  basePath: '/figurinhas',
   poweredByHeader: false,
   reactStrictMode: true,
-  async redirects() {
-    return [
-      {
-        source: '/',
-        destination: '/figurinhas',
-        permanent: false,
-        basePath: false,
-      },
-    ];
-  },
   async headers() {
     return [
       {

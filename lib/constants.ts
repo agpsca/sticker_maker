@@ -1,5 +1,3 @@
-export const BASE_PATH = '/figurinhas';
-
 export const MAX_STATIC_STICKER_BYTES = 100 * 1024;
 export const MAX_ANIMATED_STICKER_BYTES = 500 * 1024;
 export const MAX_SOUND_BYTES = 1024 * 1024;

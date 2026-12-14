@@ -118,7 +118,7 @@ export function StickerCreator() {
       body.append('image', image.file);
       body.append('sound', sound.file);
 
-      await apiRequest<{ item: StickerView }>('/figurinhas', {
+      await apiRequest<{ item: StickerView }>('/stickers', {
         method: 'POST',
         signal: controller.signal,
         body,

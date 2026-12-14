@@ -1,4 +1,3 @@
-import { BASE_PATH } from '@/lib/constants';
 import type { ApiErrorBody } from '@/lib/types';
 
 export class ApiError extends Error {
@@ -8,7 +7,7 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(route: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${BASE_PATH}/api${route}`, options);
+  const response = await fetch(`/api${route}`, options);
   const contentType = response.headers.get('content-type') || '';
   const body: unknown = response.status === 204
     ? null

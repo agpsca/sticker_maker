@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Perfil' };
 
 export default async function ProfilePage() {
   const { user, username } = await getAuthContext();
-  if (!user) redirect('/login?next=/perfil');
+  if (!user) redirect('/login?next=/profile');
 
   return (
     <div className="flex min-h-[65vh] items-center justify-center">

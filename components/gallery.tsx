@@ -125,7 +125,7 @@ export function Gallery() {
       setLoading(true);
       setError('');
       try {
-        const route = `/figurinhas${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`;
+        const route = `/stickers${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`;
         const result = await apiRequest<GalleryResponse>(route, { signal: controller.signal });
         setItems(result.itens);
       } catch (requestError) {
@@ -138,7 +138,7 @@ export function Gallery() {
   }, [query]);
 
   async function deleteItem(item: StickerView): Promise<void> {
-    await apiRequest<{ ok: true }>(`/figurinhas/${item.id}`, { method: 'DELETE' });
+    await apiRequest<{ ok: true }>(`/stickers/${item.id}`, { method: 'DELETE' });
     setItems((current) => current.filter((candidate) => candidate.id !== item.id));
     if (selected?.id === item.id) setSelected(null);
   }
@@ -155,7 +155,7 @@ export function Gallery() {
             <p className="max-w-2xl text-pretty text-muted-foreground">Descubra figurinhas da comunidade, toque para ouvir e envie suas combinações de WebP com Opus.</p>
           </div>
         </div>
-        <Button asChild size="lg"><Link href="/criar"><ImagePlus data-icon="inline-start" />Enviar figurinha</Link></Button>
+        <Button asChild size="lg"><Link href="/create"><ImagePlus data-icon="inline-start" />Enviar figurinha</Link></Button>
       </section>
 
       <section className="space-y-5" aria-labelledby="gallery-heading">
@@ -167,7 +167,7 @@ export function Gallery() {
         {loading && <GallerySkeleton />}
         {!loading && error && <Alert variant="destructive"><TriangleAlert /><AlertTitle>Não foi possível carregar a galeria</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
         {!loading && !error && items.length === 0 && (
-          <Card className="border-dashed py-12 text-center"><CardHeader className="items-center"><span className="flex size-12 items-center justify-center rounded-xl bg-muted"><ImageIcon className="size-6 text-muted-foreground" /></span><CardTitle>{emptyMessage}</CardTitle><CardDescription>Envie um WebP de 512 × 512 e um som Opus de até 10 segundos.</CardDescription></CardHeader>{!query.trim() && <CardContent><Button asChild variant="outline"><Link href="/criar">Enviar a primeira</Link></Button></CardContent>}</Card>
+          <Card className="border-dashed py-12 text-center"><CardHeader className="items-center"><span className="flex size-12 items-center justify-center rounded-xl bg-muted"><ImageIcon className="size-6 text-muted-foreground" /></span><CardTitle>{emptyMessage}</CardTitle><CardDescription>Envie um WebP de 512 × 512 e um som Opus de até 10 segundos.</CardDescription></CardHeader>{!query.trim() && <CardContent><Button asChild variant="outline"><Link href="/create">Enviar a primeira</Link></Button></CardContent>}</Card>
         )}
         {!loading && !error && items.length > 0 && (
           <ul className="grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">{items.map((item) => <li key={item.id}><StickerCard item={item} onOpen={() => setSelected(item)} onDelete={() => deleteItem(item)} /></li>)}</ul>
