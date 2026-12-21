@@ -42,6 +42,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeading } from '@/components/page-heading';
 import { Progress } from '@/components/ui/progress';
 
 type MessageKind = '' | 'erro' | 'ok';
@@ -370,16 +371,12 @@ export function StickerCreator() {
 
   return (
     <div className="space-y-8">
-      <div className="space-y-3">
-        <Badge variant="secondary">Editor 512 × 512</Badge>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Crie uma figurinha com som</h1>
-        <p className="max-w-2xl text-pretty text-muted-foreground">Recorte uma imagem estática e escolha até 10 segundos de áudio. O servidor aplica os ajustes antes de publicar.</p>
-      </div>
+      <PageHeading eyebrow="Bancada de edição" title="Monte sua figurinha com som" description="A imagem final tem 512 × 512. Recorte imagens estáticas e escolha até 10 segundos de áudio antes do envio." />
 
       <form className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start" onSubmit={submit}>
         <div className="min-w-0 space-y-4">
           <Card className="overflow-hidden py-0">
-            <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-[repeating-conic-gradient(var(--muted)_0_25%,var(--card)_0_50%)] bg-[length:24px_24px]">
+            <div className="lab-checker relative flex aspect-square items-center justify-center overflow-hidden bg-muted">
               {!image ? (
                 <div className="flex flex-col items-center gap-3 p-6 text-center text-muted-foreground">
                   <span className="flex size-14 items-center justify-center rounded-2xl bg-background/90"><FileImage className="size-7" /></span>
