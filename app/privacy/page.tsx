@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Cookie, Database, Trash2 } from 'lucide-react';
+import { Cookie, Database, Trash2, WandSparkles } from 'lucide-react';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export const metadata: Metadata = { title: 'Privacidade' };
@@ -8,12 +8,17 @@ const topics = [
   {
     icon: Cookie,
     title: 'Autenticação',
-    text: 'O Supabase Auth mantém a sessão em cookies. O e-mail identifica a conta, mas a galeria exibe somente o nome público informado no envio.',
+    text: 'O Supabase Auth mantém a sessão em cookies. O e-mail identifica a conta, mas a galeria exibe somente o nome público do perfil.',
   },
   {
     icon: Database,
     title: 'Armazenamento no Supabase',
     text: 'Os metadados e o identificador da conta ficam no PostgreSQL. WebP e Opus ficam em buckets separados no Supabase Storage.',
+  },
+  {
+    icon: WandSparkles,
+    title: 'Conversão dos arquivos',
+    text: 'A imagem e o áudio de origem são processados durante o envio. Somente os arquivos WebP e Opus resultantes são armazenados.',
   },
   {
     icon: Trash2,

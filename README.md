@@ -1,6 +1,6 @@
 # Sticker Maker
 
-Hub comunitário para publicar figurinhas WebP com som Opus. O projeto usa Next.js, TypeScript, shadcn/ui, Supabase Auth, PostgreSQL e Supabase Storage.
+Hub comunitário para publicar figurinhas com som. O servidor converte imagens comuns para WebP e áudio para Opus. O projeto usa Next.js, TypeScript, shadcn/ui, Supabase Auth, PostgreSQL, Supabase Storage, Sharp e FFmpeg.
 
 ## Requisitos
 
@@ -34,12 +34,13 @@ OWNER_HASH_SECRET=64-character-random-hex-secret
 
 ## Preparar a autenticação
 
-Execute `supabase/auth.sql` e depois `supabase/profiles.sql` no SQL Editor. As migrações:
+Execute `supabase/auth.sql`, `supabase/profiles.sql` e `supabase/rate_limits.sql` no SQL Editor, nessa ordem. As migrações:
 
 - adicionam `user_id` à tabela `stickers`;
 - criam o índice de propriedade;
-- criam as tabelas `user_roles` e `profiles`;
-- restringem o acesso direto a papéis e perfis.
+- criam as tabelas `user_roles`, `profiles` e `api_rate_limits`;
+- instalam a função atômica `consume_rate_limit`;
+- restringem o acesso direto a papéis, perfis e contadores de requisição.
 
 No painel do Supabase:
 
@@ -118,9 +119,13 @@ Depois de conectar o domínio, configure no Supabase em **Authentication → URL
 
 ```text
 Site URL: https://seu-dominio.com
-Redirect URL local: http://127.0.0.1:4173/profile
-Redirect URL de produção: https://seu-dominio.com/profile
+Redirect URL local do perfil: http://127.0.0.1:4173/profile
+Redirect URL local de recuperação: http://127.0.0.1:4173/auth/callback
+Redirect URL de produção do perfil: https://seu-dominio.com/profile
+Redirect URL de produção de recuperação: https://seu-dominio.com/auth/callback
 ```
+
+Execute `pnpm verify:supabase` antes do deploy. O comando faz consultas somente de leitura e confirma Auth, tabelas, buckets e a função de rate limiting.
 
 Mantenha **Secure email change** habilitado no provedor Email. Assim, o Supabase exige as confirmações configuradas antes de substituir o endereço atual.
 
@@ -136,27 +141,29 @@ Mantenha **Secure email change** habilitado no provedor Email. Assim, o Supabase
 | `pnpm lint` | Executa ESLint. |
 | `pnpm typecheck` | Valida os tipos. |
 | `pnpm test` | Executa os testes. |
+| `pnpm verify:supabase` | Confirma a configuração remota sem alterar dados. |
 | `pnpm check` | Executa lint, tipos, testes e build. |
 | `pnpm cleanup` | Remove caches locais sem alterar o Supabase. |
 
 ## Formatos aceitos
 
-### Figurinha
+### Imagem de origem
 
-- `.webp` real;
-- exatamente 512 × 512 pixels;
-- estática: até 100 KB;
-- animada: até 500 KB e 10 segundos;
-- cada quadro animado com pelo menos 8 ms.
+- JPEG, PNG, WebP ou GIF;
+- até 3 MB;
+- até 4096 × 4096 pixels;
+- animações com até 100 quadros e 10 segundos.
 
-### Som
+O servidor redimensiona a imagem para 512 × 512 e gera WebP. A saída estática deve ter até 100 KB. A animada deve ter até 500 KB, e cada quadro precisa durar pelo menos 8 ms.
 
-- `.opus` real;
-- codec Opus em contêiner Ogg;
-- até 1 MB;
+### Áudio de origem
+
+- Opus, Ogg, MP3, WAV, M4A, AAC ou WebM;
+- até 3 MB;
+- um ou dois canais;
 - duração máxima de 10 segundos.
 
-O servidor valida o conteúdo binário. Extensão e MIME informados pelo navegador não são suficientes.
+O servidor converte o áudio para Opus mono, 48 kHz e contêiner Ogg. Os dois arquivos de origem, juntos, devem ter até 4 MB. O servidor confere o conteúdo binário; extensão e MIME informados pelo navegador não bastam.
 
 ## Autorização
 
@@ -164,6 +171,8 @@ O servidor valida o conteúdo binário. Extensão e MIME informados pelo navegad
 - usuário autenticado com perfil: publica e exclui os próprios envios;
 - o nome exibido vem de `profiles.username`, nunca do formulário;
 - cada usuário pode alterar o próprio username pela API protegida de perfil;
+- login, recuperação de senha, upload e mutações possuem limites persistentes no PostgreSQL;
+- a recuperação de senha usa link de uso único e encerra a sessão depois da alteração;
 - a troca de e-mail usa o fluxo de confirmação do Supabase Auth;
 - administrador em `user_roles`: aprova, rejeita e exclui qualquer envio;
 - novas figurinhas entram como `pending`;
@@ -174,22 +183,29 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 ## Fluxo de publicação
 
 1. a página `/create` exige sessão válida;
-2. o navegador envia nome, WebP e Opus para `POST /api/stickers`;
-3. o servidor identifica `auth.users.id` pela sessão e consulta `profiles.username`;
-4. o servidor valida origem, formatos, dimensões, codec, duração e tamanhos;
-5. WebP e Opus são enviados aos buckets usando um UUID;
-6. os metadados são inseridos em `stickers` com `user_id` e status `pending`;
-7. o trigger do banco registra o evento em `stickers_logs`;
-8. um administrador decide pela aprovação ou rejeição.
+2. o navegador envia nome, imagem e áudio para `POST /api/stickers/create`;
+3. o servidor identifica `auth.users.id`, consulta `profiles.username` e aplica o rate limit;
+4. Sharp converte a imagem para WebP 512 × 512;
+5. FFmpeg converte o áudio para Opus em contêiner Ogg;
+6. os validadores conferem dimensões, quadros, codec, duração e tamanhos;
+7. os arquivos finais são enviados aos buckets usando um UUID;
+8. os metadados são inseridos em `stickers` com `user_id` e status `pending`;
+9. o trigger do banco registra o evento em `stickers_logs`;
+10. um administrador decide pela aprovação ou rejeição.
 
 ## Estrutura principal
 
 | Caminho | Responsabilidade |
 | --- | --- |
 | `app/login/page.tsx` | Página de login, sem cadastro. |
+| `app/forgot-password/page.tsx` | Solicitação de link de recuperação. |
+| `app/reset-password/page.tsx` | Definição de uma nova senha após o callback. |
+| `app/auth/callback/route.ts` | Troca o código de recuperação por uma sessão. |
 | `app/profile/page.tsx` | Página protegida para editar username e solicitar troca de e-mail. |
 | `app/admin/page.tsx` | Painel protegido de moderação. |
-| `app/api/stickers/route.ts` | Galeria e publicação autenticada. |
+| `app/api/auth/` | Login, recuperação e redefinição de senha com rate limit. |
+| `app/api/stickers/route.ts` | Consulta da galeria. |
+| `app/api/stickers/create/route.ts` | Conversão e publicação autenticada. |
 | `app/api/stickers/[id]/route.ts` | Exclusão pelo proprietário ou administrador. |
 | `app/api/profile/route.ts` | Atualização autenticada do username. |
 | `app/api/admin/stickers/` | Fila e ações administrativas. |
@@ -197,17 +213,21 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `components/profile-form.tsx` | Edição do username e solicitação de troca de e-mail. |
 | `components/admin-panel.tsx` | Aprovação, rejeição e exclusão. |
 | `components/gallery.tsx` | Galeria e reprodução do som. |
-| `components/sticker-creator.tsx` | Formulário WebP + Opus. |
+| `components/sticker-creator.tsx` | Formulário de imagem e áudio com conversão no servidor. |
 | `lib/supabase/client.ts` | Cliente de autenticação do navegador. |
 | `lib/supabase/server.ts` | Cliente SSR baseado em cookies. |
 | `lib/server/auth.ts` | Usuário atual, perfil e papel administrativo. |
 | `lib/server/profiles.ts` | Validação e gravação do username. |
 | `lib/server/supabase.ts` | Cliente administrativo secreto. |
-| `lib/server/stickers.ts` | Banco, Storage e propriedade. |
-| `lib/server/sticker-media.ts` | Validação de WebP e Opus. |
+| `lib/server/stickers.ts` | Consulta, moderação, exclusão e propriedade. |
+| `lib/server/sticker-create.ts` | Upload, inserção e rollback da publicação. |
+| `lib/server/sticker-conversion.ts` | Conversão com Sharp e FFmpeg. |
+| `lib/server/sticker-media.ts` | Validação final de WebP e Opus. |
+| `lib/server/rate-limit.ts` | Limites persistentes por IP, conta ou usuário. |
 | `proxy.ts` | Renovação da sessão Supabase. |
 | `supabase/auth.sql` | Migração para propriedade e papéis administrativos. |
 | `supabase/profiles.sql` | Migração para nomes públicos vinculados às contas. |
+| `supabase/rate_limits.sql` | Tabela e função atômica de rate limiting. |
 
 ## Segurança
 
@@ -217,11 +237,17 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 - o `user_id` e o nome público vêm da sessão e do perfil no servidor, nunca do formulário;
 - a chave secreta não entra em componentes cliente;
 - RLS expõe publicamente apenas registros aprovados;
-- uploads passam por validação binária;
+- uploads passam por conversão isolada, limites de pixels, quadros, duração, tempo e tamanho;
+- a saída convertida passa por validação binária antes do Storage;
+- login, recuperação, publicação e mutações usam rate limit persistente;
 - mutações conferem o cabeçalho `Origin`;
 - `.env` está no `.gitignore`;
 - ações administrativas exigem registro em `user_roles`.
 
+## Licenças de mídia
+
+A conversão de áudio usa `ffmpeg-static@5.3.0`, distribuído sob GPL-3.0-or-later. O pacote inclui os arquivos `ffmpeg.LICENSE` e `ffmpeg.README`. Consulte `THIRD_PARTY_NOTICES.md` para o código-fonte e os avisos correspondentes.
+
 ## Limites atuais
 
-O hub possui login, upload, reprodução, propriedade e moderação básica. Ainda não há cadastro público, redefinição de senha pela interface, rate limiting, conversão automática de mídia ou aplicativo móvel para adicionar pacotes diretamente ao WhatsApp.
+O hub não possui cadastro público nem aplicativo móvel para criar pacotes ou publicar diretamente no WhatsApp. A conversão ocorre durante a requisição e aceita até 4 MB somando imagem e áudio; arquivos maiores exigiriam upload direto e processamento assíncrono.

@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import { apiError, rejectInvalidOrigin } from '@/lib/server/http';
+import { apiError, rateLimitError, rejectInvalidOrigin } from '@/lib/server/http';
+import { enforceRateLimit } from '@/lib/server/rate-limit';
 import { getAuthContext } from '@/lib/server/auth';
 import { StickerServiceError, updateStickerStatus } from '@/lib/server/stickers';
 
@@ -21,11 +22,14 @@ export async function PATCH(request: NextRequest, context: RouteContext): Promis
     const { user, admin } = await getAuthContext();
     if (!user) return apiError(401, 'Autenticação necessária.', 'AUTH_REQUIRED');
     if (!admin) return apiError(403, 'Acesso restrito a administradores.', 'ADMIN_REQUIRED');
+    await enforceRateLimit({ scope: 'admin:user', identity: user.id, limit: 120, windowSeconds: 3600 });
     const body = await request.json() as { status?: unknown };
     if (body.status !== 'approved' && body.status !== 'rejected') return apiError(400, 'Status inválido.');
     await updateStickerStatus(id, body.status);
     return NextResponse.json({ ok: true });
   } catch (error) {
+    const limited = rateLimitError(error);
+    if (limited) return limited;
     if (error instanceof StickerServiceError) return apiError(error.status, error.message, error.code);
     console.error(error);
     return apiError(500, 'Erro interno do servidor.');

@@ -13,7 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/client/api';
-import { MAX_ANIMATED_STICKER_BYTES, MAX_SOUND_BYTES } from '@/lib/constants';
+import { MAX_SOURCE_FILES_BYTES, MAX_SOURCE_IMAGE_BYTES, MAX_SOURCE_SOUND_BYTES } from '@/lib/constants';
 import type { StickerView } from '@/lib/types';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -64,15 +64,15 @@ export function StickerCreator() {
     setMessage('');
     setMessageKind('');
     if (!file) return setImage(null);
-    if (!file.name.toLowerCase().endsWith('.webp')) {
+    if (!/\.(?:jpe?g|png|webp|gif)$/i.test(file.name)) {
       setImage(null);
-      setMessage('A figurinha precisa ser um arquivo .webp.');
+      setMessage('Use uma imagem JPEG, PNG, WebP ou GIF.');
       setMessageKind('erro');
       return;
     }
-    if (file.size > MAX_ANIMATED_STICKER_BYTES) {
+    if (file.size > MAX_SOURCE_IMAGE_BYTES) {
       setImage(null);
-      setMessage('A figurinha deve ter no máximo 500 KB.');
+      setMessage('A imagem de origem deve ter no máximo 3 MB.');
       setMessageKind('erro');
       return;
     }
@@ -83,15 +83,15 @@ export function StickerCreator() {
     setMessage('');
     setMessageKind('');
     if (!file) return setSound(null);
-    if (!file.name.toLowerCase().endsWith('.opus')) {
+    if (!/\.(?:opus|ogg|mp3|wav|m4a|aac|webm)$/i.test(file.name)) {
       setSound(null);
-      setMessage('O som precisa ser um arquivo .opus.');
+      setMessage('Use um áudio Opus, Ogg, MP3, WAV, M4A, AAC ou WebM.');
       setMessageKind('erro');
       return;
     }
-    if (file.size > MAX_SOUND_BYTES) {
+    if (file.size > MAX_SOURCE_SOUND_BYTES) {
       setSound(null);
-      setMessage('O som deve ter no máximo 1 MB.');
+      setMessage('O áudio de origem deve ter no máximo 3 MB.');
       setMessageKind('erro');
       return;
     }
@@ -101,7 +101,12 @@ export function StickerCreator() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!image || !sound) {
-      setMessage('Escolha a figurinha WebP e o som Opus.');
+      setMessage('Escolha a imagem e o áudio.');
+      setMessageKind('erro');
+      return;
+    }
+    if (image.file.size + sound.file.size > MAX_SOURCE_FILES_BYTES) {
+      setMessage('Os dois arquivos juntos devem ter no máximo 4 MB.');
       setMessageKind('erro');
       return;
     }
@@ -109,7 +114,7 @@ export function StickerCreator() {
     const controller = new AbortController();
     operationController.current = controller;
     setSubmitting(true);
-    setMessage('Validando e enviando para o Supabase…');
+    setMessage('Convertendo e enviando para o Supabase…');
     setMessageKind('');
 
     try {
@@ -118,7 +123,7 @@ export function StickerCreator() {
       body.append('image', image.file);
       body.append('sound', sound.file);
 
-      await apiRequest<{ item: StickerView }>('/stickers', {
+      await apiRequest<{ item: StickerView }>('/stickers/create', {
         method: 'POST',
         signal: controller.signal,
         body,
@@ -141,9 +146,9 @@ export function StickerCreator() {
   return (
     <div className="space-y-8">
       <div className="space-y-3">
-        <Badge variant="secondary">WebP + Opus · conta autenticada</Badge>
+        <Badge variant="secondary">Conversão para WebP + Opus</Badge>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Publique uma figurinha com som</h1>
-        <p className="max-w-2xl text-pretty text-muted-foreground">Envie uma figurinha compatível com o WhatsApp e um áudio Opus de até 10 segundos.</p>
+        <p className="max-w-2xl text-pretty text-muted-foreground">Escolha uma imagem e um áudio de até 10 segundos. O servidor prepara os dois arquivos para o WhatsApp.</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
@@ -153,7 +158,7 @@ export function StickerCreator() {
               {!image ? (
                 <div className="flex flex-col items-center gap-3 text-center text-muted-foreground">
                   <span className="flex size-14 items-center justify-center rounded-2xl bg-background/90"><FileImage className="size-7" /></span>
-                  <span>Prévia da figurinha WebP</span>
+                  <span>Prévia da imagem</span>
                 </div>
               ) : (
                 // A prévia usa uma URL blob criada no navegador.
@@ -177,19 +182,19 @@ export function StickerCreator() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><ImagePlus className="size-5 text-primary" />Dados da figurinha</CardTitle>
-            <CardDescription>O servidor valida formato, dimensões, tamanho, codec e duração.</CardDescription>
+            <CardDescription>A imagem vira WebP 512 × 512. O áudio vira Opus. Arquivos que excedam os limites após a conversão são recusados.</CardDescription>
           </CardHeader>
           <CardContent>
             <form className="space-y-5" onSubmit={submit}>
               <div className="space-y-2">
-                <Label htmlFor="sticker-image">Figurinha WebP, 512 × 512</Label>
-                <Input id="sticker-image" type="file" accept="image/webp,.webp" required disabled={submitting} onChange={(event) => selectImage(event.target.files?.[0])} />
-                <p className="text-xs text-muted-foreground">Até 100 KB estática ou 500 KB animada.</p>
+                <Label htmlFor="sticker-image">Imagem</Label>
+                <Input id="sticker-image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" required disabled={submitting} onChange={(event) => selectImage(event.target.files?.[0])} />
+                <p className="text-xs text-muted-foreground">JPEG, PNG, WebP ou GIF, até 3 MB. A saída terá 512 × 512 pixels.</p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="sticker-sound">Som Opus, até 10 segundos</Label>
-                <Input id="sticker-sound" type="file" accept="audio/opus,audio/ogg,.opus" required disabled={submitting} onChange={(event) => selectSound(event.target.files?.[0])} />
-                <p className="text-xs text-muted-foreground">Até 1 MB, codec Opus em contêiner Ogg.</p>
+                <Label htmlFor="sticker-sound">Áudio, até 10 segundos</Label>
+                <Input id="sticker-sound" type="file" accept="audio/opus,audio/ogg,audio/mpeg,audio/wav,audio/mp4,audio/aac,audio/webm,.opus,.ogg,.mp3,.wav,.m4a,.aac,.webm" required disabled={submitting} onChange={(event) => selectSound(event.target.files?.[0])} />
+                <p className="text-xs text-muted-foreground">Opus, Ogg, MP3, WAV, M4A, AAC ou WebM, até 3 MB.</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="sticker-name">Nome</Label>

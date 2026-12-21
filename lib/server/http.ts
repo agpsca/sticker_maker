@@ -1,9 +1,17 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import type { ApiErrorBody } from '@/lib/types';
+import { RateLimitError } from '@/lib/server/rate-limit';
 
 export function apiError(status: number, message: string, code = 'ERRO'): NextResponse<ApiErrorBody> {
   return NextResponse.json({ erro: message, codigo: code }, { status });
+}
+
+export function rateLimitError(error: unknown): NextResponse<ApiErrorBody> | null {
+  if (!(error instanceof RateLimitError)) return null;
+  const response = apiError(429, error.message, error.code);
+  response.headers.set('Retry-After', String(error.retryAfterSeconds));
+  return response;
 }
 
 export function rejectInvalidOrigin(request: NextRequest): NextResponse<ApiErrorBody> | null {

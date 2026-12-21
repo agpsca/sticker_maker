@@ -9,7 +9,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiRequest } from '@/lib/client/api';
-import { getSupabaseBrowser } from '@/lib/supabase/client';
 
 interface ProfileFormProps {
   initialEmail: string;
@@ -48,17 +47,11 @@ export function ProfileForm({ initialEmail, initialUsername }: ProfileFormProps)
       }
 
       if (emailChanged) {
-        const emailRedirectTo = `${window.location.origin}/profile`;
-        const { error: emailError } = await getSupabaseBrowser().auth.updateUser(
-          { email: normalizedEmail },
-          { emailRedirectTo },
-        );
-        if (emailError) {
-          if (emailError.message.toLowerCase().includes('already registered')) {
-            throw new Error('Esse e-mail já está associado a outra conta.');
-          }
-          throw new Error(emailError.message);
-        }
+        await apiRequest<{ ok: true }>('/profile/email', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: normalizedEmail }),
+        });
       }
 
       if (usernameChanged) router.refresh();

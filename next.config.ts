@@ -21,6 +21,14 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  serverExternalPackages: ['ffmpeg-static'],
+  outputFileTracingIncludes: {
+    '/api/stickers/create': [
+      './node_modules/ffmpeg-static/ffmpeg',
+      './node_modules/ffmpeg-static/ffmpeg.LICENSE',
+      './node_modules/ffmpeg-static/ffmpeg.README',
+    ],
+  },
   async headers() {
     return [
       {

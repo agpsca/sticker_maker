@@ -1,0 +1,91 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import type { StickerView } from '@/lib/types';
+import { prepareStickerImage, prepareStickerSound, StickerConversionBusyError } from '@/lib/server/sticker-conversion';
+import { getSupabaseAdmin, getSupabaseConfig } from '@/lib/server/supabase';
+import { stickerView, StickerServiceError, type StickerRow } from '@/lib/server/stickers';
+
+export interface NewStickerFiles {
+  image: Buffer;
+  sound: Buffer;
+}
+
+export interface NewStickerFields {
+  name: unknown;
+}
+
+function cleanText(value: unknown, maximum: number): string {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, maximum);
+}
+
+function ownershipHash(userId: string): string {
+  return createHmac('sha256', getSupabaseConfig().ownerHashSecret).update(userId).digest('hex');
+}
+
+export async function createSticker(
+  fields: NewStickerFields,
+  files: NewStickerFiles,
+  userId: string,
+  username: string,
+  signal?: AbortSignal,
+): Promise<StickerView> {
+  let image;
+  let sound;
+  try {
+    image = await prepareStickerImage(files.image);
+    sound = await prepareStickerSound(files.sound, signal);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    if (error instanceof StickerConversionBusyError) {
+      throw new StickerServiceError(error.message, 503, 'CONVERTER_BUSY');
+    }
+    throw new StickerServiceError(error instanceof Error ? error.message : 'Os arquivos são inválidos.', 415, 'MEDIA_CONVERSION_FAILED');
+  }
+
+  const name = cleanText(fields.name, 60);
+  if (!name) throw new StickerServiceError('Informe o nome da figurinha.', 400);
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    throw new StickerServiceError('O nome de usuário da conta é inválido.', 403, 'INVALID_PROFILE');
+  }
+
+  const config = getSupabaseConfig();
+  const supabase = getSupabaseAdmin();
+  const id = randomUUID();
+  const imagePath = `${id}/sticker.webp`;
+  const soundPath = `${id}/sound.opus`;
+
+  const imageUpload = await supabase.storage.from(config.imageBucket).upload(imagePath, image.contents, { contentType: 'image/webp', upsert: false });
+  if (imageUpload.error) throw new StickerServiceError(`Não foi possível enviar a figurinha: ${imageUpload.error.message}`, 502, 'STORAGE_UPLOAD_ERROR');
+
+  const soundUpload = await supabase.storage.from(config.soundBucket).upload(soundPath, sound.contents, { contentType: 'audio/ogg', upsert: false });
+  if (soundUpload.error) {
+    await supabase.storage.from(config.imageBucket).remove([imagePath]);
+    throw new StickerServiceError(`Não foi possível enviar o som: ${soundUpload.error.message}`, 502, 'STORAGE_UPLOAD_ERROR');
+  }
+
+  const row = {
+    id,
+    user_id: userId,
+    name,
+    uploader_name: username,
+    image_bucket: config.imageBucket,
+    image_path: imagePath,
+    image_size_bytes: image.contents.length,
+    sound_bucket: config.soundBucket,
+    sound_path: soundPath,
+    sound_size_bytes: sound.contents.length,
+    is_animated: image.isAnimated,
+    sound_duration_ms: sound.durationMs,
+    owner_hash: ownershipHash(userId),
+    status: 'pending' as const,
+  };
+
+  const { data, error } = await supabase.from('stickers').insert(row).select().single();
+  if (error) {
+    await Promise.all([
+      supabase.storage.from(config.imageBucket).remove([imagePath]),
+      supabase.storage.from(config.soundBucket).remove([soundPath]),
+    ]);
+    throw new StickerServiceError(`Não foi possível salvar a figurinha: ${error.message}`, 502, 'SUPABASE_INSERT_ERROR');
+  }
+  return stickerView(data as StickerRow, userId, false);
+}

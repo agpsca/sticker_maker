@@ -1,0 +1,67 @@
+import type { NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
+import {
+  MAX_FORM_UPLOAD_BYTES,
+  MAX_SOURCE_FILES_BYTES,
+  MAX_SOURCE_IMAGE_BYTES,
+  MAX_SOURCE_SOUND_BYTES,
+} from '@/lib/constants';
+import { getAuthContext } from '@/lib/server/auth';
+import { createSticker } from '@/lib/server/sticker-create';
+import { apiError, rateLimitError, rejectInvalidOrigin } from '@/lib/server/http';
+import { enforceRateLimit } from '@/lib/server/rate-limit';
+import { StickerServiceError } from '@/lib/server/stickers';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
+
+function serverError(error: unknown): NextResponse {
+  const limited = rateLimitError(error);
+  if (limited) return limited;
+  if (error instanceof StickerServiceError) return apiError(error.status, error.message, error.code);
+  if (error instanceof DOMException && error.name === 'AbortError') return apiError(499, 'O envio foi cancelado.', 'UPLOAD_ABORTED');
+  console.error(error);
+  const message = error instanceof Error && (error.message.includes('configuração') || error.message.includes('variável de ambiente'))
+    ? error.message
+    : 'Erro interno do servidor.';
+  return apiError(message === 'Erro interno do servidor.' ? 500 : 503, message);
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const originError = rejectInvalidOrigin(request);
+  if (originError) return originError;
+  const announcedSize = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(announcedSize) && announcedSize > MAX_FORM_UPLOAD_BYTES) {
+    return apiError(413, 'Os arquivos de origem ultrapassam o limite de 4 MB.', 'UPLOAD_TOO_LARGE');
+  }
+
+  try {
+    const { user, username } = await getAuthContext();
+    if (!user) return apiError(401, 'Entre na sua conta para publicar.', 'AUTH_REQUIRED');
+    if (!username) return apiError(403, 'Sua conta ainda não possui um nome de usuário.', 'PROFILE_REQUIRED');
+    await enforceRateLimit({ scope: 'upload:user', identity: user.id, limit: 5, windowSeconds: 900 });
+
+    const form = await request.formData();
+    const image = form.get('image');
+    const sound = form.get('sound');
+    if (!(image instanceof File) || !(sound instanceof File)) return apiError(400, 'Envie uma imagem e um áudio.');
+    if (image.size > MAX_SOURCE_IMAGE_BYTES) return apiError(413, 'A imagem de origem deve ter no máximo 3 MB.', 'IMAGE_TOO_LARGE');
+    if (sound.size > MAX_SOURCE_SOUND_BYTES) return apiError(413, 'O áudio de origem deve ter no máximo 3 MB.', 'SOUND_TOO_LARGE');
+    if (image.size + sound.size > MAX_SOURCE_FILES_BYTES) return apiError(413, 'Os dois arquivos juntos devem ter no máximo 4 MB.', 'UPLOAD_TOO_LARGE');
+
+    const item = await createSticker(
+      { name: form.get('name') },
+      {
+        image: Buffer.from(await image.arrayBuffer()),
+        sound: Buffer.from(await sound.arrayBuffer()),
+      },
+      user.id,
+      username,
+      request.signal,
+    );
+    return NextResponse.json({ item }, { status: 201 });
+  } catch (error) {
+    return serverError(error);
+  }
+}
