@@ -70,6 +70,7 @@ function stickerView(
     quando: sticker.uploaded_at,
     meu: mine,
     podeApagar: canDeleteSticker(sticker.user_id, userId, admin),
+    podeDenunciar: Boolean(userId && !mine && sticker.status === 'approved'),
     status: sticker.status,
   };
 }
@@ -144,8 +145,8 @@ export async function listStickers(userId: string | null, admin: boolean, search
   return stickerViews(rows, userId, admin, true);
 }
 
-export async function listPendingStickers(userId: string): Promise<StickerView[]> {
-  return stickerViews(await fetchRows('pending', null), userId, true, true);
+export async function listManualReviewStickers(userId: string): Promise<StickerView[]> {
+  return stickerViews(await fetchRows('manual_review', null), userId, true, true);
 }
 
 export async function updateStickerStatus(id: string, status: Exclude<StickerStatus, 'pending'>): Promise<void> {

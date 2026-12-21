@@ -1,20 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import {
   CalendarDays,
+  CheckCircle2,
+  Flag,
   ImageIcon,
   ImagePlus,
   LoaderCircle,
   Search,
+  Send,
   Trash2,
   TriangleAlert,
   UserRound,
   Volume2,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/client/api';
-import type { GalleryResponse, StickerView } from '@/lib/types';
+import type { GalleryResponse, StickerStatus, StickerView } from '@/lib/types';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -30,8 +33,9 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function formatDate(value: string): string {
@@ -43,6 +47,80 @@ function formatDate(value: string): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'A operação falhou.';
+}
+
+const STATUS_LABELS: Record<Exclude<StickerStatus, 'approved'>, string> = {
+  pending: 'Na fila de análise',
+  processing: 'Analisando conteúdo',
+  manual_review: 'Em revisão manual',
+  blocked: 'Bloqueada pela análise',
+  rejected: 'Rejeitada pela curadoria',
+};
+
+const REPORT_REASONS = [
+  ['nsfw', 'Conteúdo sexual ou nudez'],
+  ['spam', 'Spam ou conteúdo enganoso'],
+  ['violence', 'Violência'],
+  ['hate', 'Ódio ou assédio'],
+  ['copyright', 'Direitos autorais'],
+  ['privacy', 'Exposição de dados pessoais'],
+  ['other', 'Outro motivo'],
+] as const;
+
+function ReportStickerDialog({ item }: { item: StickerView }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('nsfw');
+  const [details, setDetails] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [sent, setSent] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSending(true);
+    setError('');
+    try {
+      await apiRequest<{ ok: true }>(`/stickers/${item.id}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason, details }),
+      });
+      setSent(true);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function changeOpen(nextOpen: boolean) {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      setReason('nsfw');
+      setDetails('');
+      setError('');
+      setSent(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogTrigger asChild><Button className="w-full" type="button" variant="outline" size="sm"><Flag data-icon="inline-start" />Denunciar</Button></DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>Denunciar figurinha</DialogTitle><DialogDescription>A denúncia será analisada pela curadoria. A figurinha não é ocultada automaticamente.</DialogDescription></DialogHeader>
+        {sent ? (
+          <Alert><CheckCircle2 className="text-primary" /><AlertTitle>Denúncia recebida</AlertTitle><AlertDescription>Você não precisa enviar outra denúncia para esta figurinha.</AlertDescription></Alert>
+        ) : (
+          <form className="space-y-4" onSubmit={submit}>
+            <div className="space-y-2"><Label htmlFor={`report-reason-${item.id}`}>Motivo</Label><select id={`report-reason-${item.id}`} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={reason} disabled={sending} onChange={(event) => setReason(event.target.value)}>{REPORT_REASONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+            <div className="space-y-2"><Label htmlFor={`report-details-${item.id}`}>Detalhes opcionais</Label><textarea id={`report-details-${item.id}`} className="min-h-24 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={500} value={details} disabled={sending} onChange={(event) => setDetails(event.target.value)} /><p className="text-xs text-muted-foreground">Até 500 caracteres. Não inclua dados pessoais.</p></div>
+            {error && <Alert variant="destructive"><TriangleAlert /><AlertTitle>Não foi possível denunciar</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+            <Button className="w-full" type="submit" disabled={sending}>{sending ? <><LoaderCircle className="animate-spin" />Enviando…</> : <><Send data-icon="inline-start" />Enviar denúncia</>}</Button>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function StickerCard({ item, onOpen, onDelete }: { item: StickerView; onOpen: () => void; onDelete: () => Promise<void> }) {
@@ -76,26 +154,29 @@ function StickerCard({ item, onOpen, onDelete }: { item: StickerView; onOpen: ()
         <CardTitle className="line-clamp-2">{item.titulo}</CardTitle>
         <CardDescription className="flex items-center gap-1"><UserRound className="size-3.5" />Enviado por: @{item.autor}</CardDescription>
         <CardDescription className="flex items-center gap-1"><CalendarDays className="size-3.5" />{formatDate(item.quando)}</CardDescription>
-        {item.meu && item.status !== 'approved' && <Badge className="mt-1 w-fit" variant={item.status === 'rejected' ? 'destructive' : 'outline'}>{item.status === 'pending' ? 'Aguardando aprovação' : 'Rejeitada'}</Badge>}
+        {item.meu && item.status !== 'approved' && <Badge className="mt-1 w-fit" variant={item.status === 'blocked' || item.status === 'rejected' ? 'destructive' : 'outline'}>{STATUS_LABELS[item.status]}</Badge>}
       </CardHeader>
-      {item.podeApagar && (
-        <CardContent className="mt-auto pb-4">
-          <AlertDialog>
-            <AlertDialogTrigger asChild><Button className="w-full" variant="destructive" size="sm"><Trash2 data-icon="inline-start" />Apagar envio</Button></AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Apagar esta figurinha?</AlertDialogTitle>
-                <AlertDialogDescription>O WebP, o som Opus e o registro serão removidos. Esta ação não pode ser desfeita.</AlertDialogDescription>
-              </AlertDialogHeader>
-              {deleteError && <Alert variant="destructive"><TriangleAlert /><AlertTitle>Não foi possível apagar</AlertTitle><AlertDescription>{deleteError}</AlertDescription></Alert>}
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" disabled={deleting} onClick={handleDelete}>
-                  {deleting ? <><LoaderCircle className="animate-spin" />Apagando…</> : 'Apagar definitivamente'}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+      {(item.podeDenunciar || item.podeApagar) && (
+        <CardContent className="mt-auto space-y-2 pb-4">
+          {item.podeDenunciar && <ReportStickerDialog item={item} />}
+          {item.podeApagar && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild><Button className="w-full" variant="destructive" size="sm"><Trash2 data-icon="inline-start" />Apagar envio</Button></AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Apagar esta figurinha?</AlertDialogTitle>
+                  <AlertDialogDescription>O WebP, o som Opus e o registro serão removidos. Esta ação não pode ser desfeita.</AlertDialogDescription>
+                </AlertDialogHeader>
+                {deleteError && <Alert variant="destructive"><TriangleAlert /><AlertTitle>Não foi possível apagar</AlertTitle><AlertDescription>{deleteError}</AlertDescription></Alert>}
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive" disabled={deleting} onClick={handleDelete}>
+                    {deleting ? <><LoaderCircle className="animate-spin" />Apagando…</> : 'Apagar definitivamente'}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </CardContent>
       )}
     </Card>

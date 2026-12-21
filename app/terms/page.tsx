@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { CircleDollarSign, FileWarning, MessageCircleOff, ShieldCheck, UserRound } from 'lucide-react';
+import { CircleDollarSign, FileWarning, Flag, MessageCircleOff, ShieldCheck, UserRound } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TERMS_VERSION } from '@/lib/terms';
@@ -24,6 +24,7 @@ export default function TermsPage() {
           <Alert><ShieldCheck /><AlertTitle>Moderação</AlertTitle><AlertDescription>Administradores podem aprovar, rejeitar ou excluir conteúdo que viole estas regras.</AlertDescription></Alert>
           <Alert><CircleDollarSign /><AlertTitle>Uso gratuito</AlertTitle><AlertDescription>O aplicativo não processa pagamentos nem vende conteúdo.</AlertDescription></Alert>
           <Alert><MessageCircleOff /><AlertTitle>Sem publicação direta</AlertTitle><AlertDescription>O aplicativo não cria pacotes nem envia figurinhas ao WhatsApp.</AlertDescription></Alert>
+          <Alert><Flag /><AlertTitle>Análise e denúncias</AlertTitle><AlertDescription>Envios passam por análise NSFW. Usuários autenticados podem denunciar conteúdo publicado, e a curadoria decide a ação.</AlertDescription></Alert>
         </CardContent>
       </Card>
       <Alert variant="destructive">

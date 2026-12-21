@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ChartNoAxesCombined, Cookie, Database, ShieldCheck, Trash2, WandSparkles } from 'lucide-react';
+import { ChartNoAxesCombined, Cookie, Database, ScanEye, ShieldCheck, Trash2, WandSparkles } from 'lucide-react';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export const metadata: Metadata = { title: 'Privacidade' };
@@ -13,12 +13,17 @@ const topics = [
   {
     icon: Database,
     title: 'Armazenamento no Supabase',
-    text: 'Os metadados e o identificador da conta ficam no PostgreSQL. WebP e Opus ficam em buckets privados; o aplicativo cria links temporários para exibi-los.',
+    text: 'Os metadados e o identificador da conta ficam no PostgreSQL. WebP e Opus ficam em buckets privados; o aplicativo cria links temporários para exibi-los. Eventos de criação e edição expiram após 24 horas.',
   },
   {
     icon: WandSparkles,
     title: 'Conversão dos arquivos',
     text: 'A imagem e o áudio de origem são processados durante o envio. Somente os arquivos WebP e Opus resultantes são armazenados.',
+  },
+  {
+    icon: ScanEye,
+    title: 'Análise NSFW',
+    text: 'Google Cloud Vision recebe os bytes da imagem final para avaliar nudez ou conteúdo sexual. E-mail, username, áudio e URLs privadas não são enviados. Animações seguem para revisão manual.',
   },
   {
     icon: ShieldCheck,

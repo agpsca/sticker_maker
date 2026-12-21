@@ -31,6 +31,9 @@ SUPABASE_SECRET_KEY=sb_secret_your-key
 SUPABASE_IMAGE_BUCKET=sticker-images
 SUPABASE_SOUND_BUCKET=sticker-sounds
 
+GOOGLE_CLOUD_VISION_API_KEY=restricted-google-vision-key
+CRON_SECRET=long-random-secret-shared-with-github-actions
+
 OWNER_HASH_SECRET=64-character-random-hex-secret
 ```
 
@@ -38,12 +41,13 @@ OWNER_HASH_SECRET=64-character-random-hex-secret
 
 ## Preparar a autenticação
 
-Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql`, `supabase/storage.sql` e `supabase/signup.sql` no SQL Editor, nessa ordem. As migrações:
+Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql`, `supabase/storage.sql`, `supabase/signup.sql`, `supabase/reports.sql` e `supabase/moderation.sql` no SQL Editor, nessa ordem. As migrações:
 
 - adicionam `user_id` à tabela `stickers`;
 - criam o índice de propriedade;
-- criam as tabelas `user_roles`, `profiles`, `terms_acceptances` e `api_rate_limits`;
-- instalam a função atômica `consume_rate_limit`;
+- criam as tabelas `user_roles`, `profiles`, `terms_acceptances`, `api_rate_limits`, `sticker_reports`, `moderation_jobs`, `moderation_results` e `sticker_activity_logs`;
+- instalam rate limiting, fila atômica de moderação e limpeza de logs expirados;
+- mantêm logs de criação e edição por 24 horas, sem mídia, URL ou identificador de usuário;
 - restringem a leitura direta a figurinhas aprovadas;
 - tornam os buckets privados e limitam MIME e tamanho;
 - criam o perfil e registram a versão dos termos na mesma transação que cria o usuário;
@@ -73,6 +77,18 @@ on conflict (user_id, role) do nothing;
 ```
 
 A API obtém o UUID da sessão e nunca aceita `user_id` enviado pelo navegador. Contas criadas manualmente pelo painel precisam incluir `username` e `terms_version: "2026-12-21"` nos metadados para que o trigger aceite a criação.
+
+## Moderação automática
+
+A análise NSFW usa Google Cloud Vision SafeSearch. As primeiras 1.000 unidades mensais são gratuitas segundo a [tabela oficial](https://cloud.google.com/vision/pricing); cada imagem analisada consome uma unidade da funcionalidade.
+
+1. habilite **Cloud Vision API** no projeto Google Cloud;
+2. crie uma API key restrita somente à Cloud Vision API;
+3. configure `GOOGLE_CLOUD_VISION_API_KEY` e `CRON_SECRET` no Vercel;
+4. adicione o mesmo `CRON_SECRET` em **GitHub → Settings → Secrets and variables → Actions**;
+5. o workflow `.github/workflows/moderation.yml` processará até cinco tarefas a cada cinco minutos.
+
+Imagens estáticas claras são aprovadas ou bloqueadas automaticamente. Resultados NSFW incertos, animações e falhas do provedor seguem para revisão manual. Categorias não relacionadas a NSFW são registradas, mas não alteram a decisão. A IA recebe apenas os bytes da imagem privada; URLs assinadas, áudio e dados da conta não são enviados.
 
 ## E-mail de produção
 
@@ -109,6 +125,8 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY
 SUPABASE_SECRET_KEY
 SUPABASE_IMAGE_BUCKET
 SUPABASE_SOUND_BUCKET
+GOOGLE_CLOUD_VISION_API_KEY
+CRON_SECRET
 OWNER_HASH_SECRET
 ```
 

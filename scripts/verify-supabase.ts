@@ -25,7 +25,16 @@ async function main() {
   if (settings.disable_signup) throw new Error('O cadastro público está desativado no Supabase Auth.');
   if (settings.mailer_autoconfirm) throw new Error('A confirmação de e-mail está desativada no Supabase Auth.');
 
-  const tables = ['stickers', 'profiles', 'user_roles', 'terms_acceptances'] as const;
+  const tables = [
+    'stickers',
+    'profiles',
+    'user_roles',
+    'terms_acceptances',
+    'sticker_reports',
+    'moderation_jobs',
+    'moderation_results',
+    'sticker_activity_logs',
+  ] as const;
   for (const table of tables) {
     const { count, error } = await supabase.from(table).select('*', { count: 'exact', head: true });
     if (error) throw new Error(`Tabela ${table}: ${error.message}`);
@@ -72,7 +81,16 @@ async function main() {
   if (publicStickers.some((sticker) => sticker.status !== 'approved')) {
     throw new Error('A política pública expôs uma figurinha não aprovada.');
   }
-  for (const protectedTable of ['profiles', 'user_roles', 'api_rate_limits', 'terms_acceptances']) {
+  for (const protectedTable of [
+    'profiles',
+    'user_roles',
+    'api_rate_limits',
+    'terms_acceptances',
+    'sticker_reports',
+    'moderation_jobs',
+    'moderation_results',
+    'sticker_activity_logs',
+  ]) {
     const { error } = await publicClient.from(protectedTable).select('*').limit(1);
     if (!error) throw new Error(`A tabela ${protectedTable} está acessível com a chave pública.`);
   }
@@ -91,6 +109,16 @@ async function main() {
     throw new Error('A função consume_rate_limit não existe. Execute supabase/rate_limits.sql antes do deploy.');
   }
   console.log('✓ Rate limit persistente: instalado');
+  const moderationRpcs = [
+    '/rpc/create_sticker_report',
+    '/rpc/claim_moderation_jobs',
+    '/rpc/complete_moderation_job',
+    '/rpc/cleanup_expired_sticker_activity_logs',
+  ];
+  for (const rpc of moderationRpcs) {
+    if (!schema.paths?.[rpc]) throw new Error(`A função ${rpc.slice('/rpc/'.length)} não existe. Execute as migrações de moderação.`);
+  }
+  console.log('✓ Denúncias, fila de moderação e logs de 24 horas: instalados');
   if (!schema.paths?.['/rpc/signup_profile_trigger_installed']) {
     throw new Error('O trigger de cadastro não existe. Execute supabase/signup.sql antes de habilitar cadastros.');
   }

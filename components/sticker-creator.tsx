@@ -351,7 +351,7 @@ export function StickerCreator() {
         body,
       });
 
-      setMessage('A figurinha aguarda aprovação. Abrindo a galeria…');
+      setMessage('Envio concluído. A análise automática começará em seguida. Abrindo a galeria…');
       setMessageKind('ok');
       redirectTimer.current = window.setTimeout(() => router.push('/'), 900);
     } catch (error) {
@@ -506,7 +506,7 @@ export function StickerCreator() {
               <Label htmlFor="sticker-name">Nome</Label>
               <Input id="sticker-name" type="text" maxLength={60} required placeholder="Ex.: risada do cachorro" value={name} disabled={submitting} onChange={(event) => setName(event.target.value)} />
             </div>
-            <Alert><Info /><AlertTitle>Moderação</AlertTitle><AlertDescription>Você pode ver o envio enquanto ele aguarda aprovação. Depois de aprovado, ele aparece na galeria pública.</AlertDescription></Alert>
+            <Alert><Info /><AlertTitle>Análise antes da publicação</AlertTitle><AlertDescription>Você acompanha o envio enquanto a automação verifica conteúdo NSFW. Casos incertos seguem para a curadoria.</AlertDescription></Alert>
             {submitting && <div className="space-y-2"><Progress value={66} /><p className="text-xs text-muted-foreground" aria-live="polite">{message}</p></div>}
             {message && messageKind === 'erro' && <Alert variant="destructive"><XCircle /><AlertTitle>Não foi possível enviar</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
             {message && messageKind === 'ok' && <Alert><CheckCircle2 className="text-primary" /><AlertTitle>Envio concluído</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}

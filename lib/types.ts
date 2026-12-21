@@ -1,4 +1,4 @@
-export type StickerStatus = 'pending' | 'approved' | 'rejected';
+export type StickerStatus = 'pending' | 'processing' | 'approved' | 'blocked' | 'manual_review' | 'rejected';
 
 export interface StickerView {
   id: string;
@@ -11,6 +11,7 @@ export interface StickerView {
   quando: string;
   meu: boolean;
   podeApagar: boolean;
+  podeDenunciar: boolean;
   status: StickerStatus;
 }
 
