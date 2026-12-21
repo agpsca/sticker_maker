@@ -33,6 +33,20 @@ function cleanText(value: unknown, maximum: number, fallback = ''): string {
   return result || fallback;
 }
 
+export type StickerDeleteDecision = 'allow' | 'mfa_required' | 'deny';
+
+export function stickerDeleteDecision(
+  stickerUserId: string | null,
+  userId: string | null,
+  admin: boolean,
+  mfaVerified: boolean,
+): StickerDeleteDecision {
+  if (userId && stickerUserId === userId) return 'allow';
+  if (admin && !mfaVerified) return 'mfa_required';
+  if (admin && mfaVerified) return 'allow';
+  return 'deny';
+}
+
 export function canDeleteSticker(stickerUserId: string | null, userId: string | null, admin: boolean): boolean {
   return admin || Boolean(userId && stickerUserId === userId);
 }
@@ -73,10 +87,14 @@ async function signedUrlMap(rows: StickerRow[]): Promise<Map<string, string>> {
   const urls = new Map<string, string>();
   await Promise.all([...pathsByBucket].map(async ([bucket, pathSet]) => {
     const { data, error } = await getSupabaseAdmin().storage.from(bucket).createSignedUrls([...pathSet], SIGNED_URL_SECONDS);
-    if (error) throw new StickerServiceError(`Não foi possível assinar os arquivos: ${error.message}`, 502, 'STORAGE_SIGN_ERROR');
+    if (error) {
+      console.error(JSON.stringify({ event: 'storage_sign_failed', code: error.name || 'STORAGE_ERROR' }));
+      throw new StickerServiceError('Não foi possível preparar os arquivos da galeria.', 502, 'STORAGE_SIGN_ERROR');
+    }
     for (const item of data) {
       if (item.error || !item.path || !item.signedUrl) {
-        throw new StickerServiceError('Não foi possível assinar um arquivo da figurinha.', 502, 'STORAGE_SIGN_ERROR');
+        console.error(JSON.stringify({ event: 'storage_object_sign_failed', bucket }));
+        continue;
       }
       urls.set(`${bucket}\0${item.path}`, item.signedUrl);
     }
@@ -84,15 +102,26 @@ async function signedUrlMap(rows: StickerRow[]): Promise<Map<string, string>> {
   return urls;
 }
 
-export async function stickerViews(rows: StickerRow[], userId: string | null, admin: boolean): Promise<StickerView[]> {
+export async function stickerViews(
+  rows: StickerRow[],
+  userId: string | null,
+  admin: boolean,
+  skipUnavailable = false,
+): Promise<StickerView[]> {
   if (!rows.length) return [];
   const urls = await signedUrlMap(rows);
-  return rows.map((row) => {
+  const views: StickerView[] = [];
+  for (const row of rows) {
     const imageUrl = urls.get(`${row.image_bucket}\0${row.image_path}`);
     const soundUrl = urls.get(`${row.sound_bucket}\0${row.sound_path}`);
-    if (!imageUrl || !soundUrl) throw new StickerServiceError('A URL assinada da figurinha está incompleta.', 502, 'STORAGE_SIGN_ERROR');
-    return stickerView(row, userId, admin, imageUrl, soundUrl);
-  });
+    if (!imageUrl || !soundUrl) {
+      console.error(JSON.stringify({ event: 'sticker_media_unavailable', stickerId: row.id }));
+      if (skipUnavailable) continue;
+      throw new StickerServiceError('A mídia da figurinha está indisponível.', 502, 'STORAGE_SIGN_ERROR');
+    }
+    views.push(stickerView(row, userId, admin, imageUrl, soundUrl));
+  }
+  return views;
 }
 
 async function fetchRows(status: StickerStatus | undefined, userId: string | null): Promise<StickerRow[]> {
@@ -101,7 +130,10 @@ async function fetchRows(status: StickerStatus | undefined, userId: string | nul
   else if (userId) query = query.or(`status.eq.approved,user_id.eq.${userId}`);
   else query = query.eq('status', 'approved');
   const { data, error } = await query;
-  if (error) throw new StickerServiceError(`Não foi possível consultar o Supabase: ${error.message}`, 502, 'SUPABASE_QUERY_ERROR');
+  if (error) {
+    console.error(JSON.stringify({ event: 'sticker_query_failed', code: error.code || 'DATABASE_ERROR' }));
+    throw new StickerServiceError('Não foi possível consultar as figurinhas.', 502, 'SUPABASE_QUERY_ERROR');
+  }
   return data as StickerRow[];
 }
 
@@ -109,33 +141,47 @@ export async function listStickers(userId: string | null, admin: boolean, search
   const query = cleanText(search, 80).toLocaleLowerCase('pt-BR');
   const rows = (await fetchRows(undefined, userId))
     .filter((item) => !query || `${item.name} ${item.uploader_name}`.toLocaleLowerCase('pt-BR').includes(query));
-  return stickerViews(rows, userId, admin);
+  return stickerViews(rows, userId, admin, true);
 }
 
 export async function listPendingStickers(userId: string): Promise<StickerView[]> {
-  return stickerViews(await fetchRows('pending', null), userId, true);
+  return stickerViews(await fetchRows('pending', null), userId, true, true);
 }
 
 export async function updateStickerStatus(id: string, status: Exclude<StickerStatus, 'pending'>): Promise<void> {
   const { data, error } = await getSupabaseAdmin().from('stickers').update({ status }).eq('id', id).select('id').maybeSingle();
-  if (error) throw new StickerServiceError(`Não foi possível atualizar a figurinha: ${error.message}`, 502);
+  if (error) {
+    console.error(JSON.stringify({ event: 'sticker_status_update_failed', code: error.code || 'DATABASE_ERROR' }));
+    throw new StickerServiceError('Não foi possível atualizar a figurinha.', 502, 'STATUS_UPDATE_ERROR');
+  }
   if (!data) throw new StickerServiceError('Figurinha não encontrada.', 404);
 }
 
-export async function deleteSticker(id: string, userId: string, admin: boolean): Promise<void> {
+export async function deleteSticker(id: string, userId: string, admin: boolean, mfaVerified: boolean): Promise<void> {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase.from('stickers').select('*').eq('id', id).maybeSingle();
-  if (error) throw new StickerServiceError(`Não foi possível consultar a figurinha: ${error.message}`, 502);
+  if (error) {
+    console.error(JSON.stringify({ event: 'sticker_delete_lookup_failed', code: error.code || 'DATABASE_ERROR' }));
+    throw new StickerServiceError('Não foi possível consultar a figurinha.', 502, 'DELETE_LOOKUP_ERROR');
+  }
   if (!data) throw new StickerServiceError('Figurinha não encontrada.', 404);
   const sticker = data as StickerRow;
-  if (!canDeleteSticker(sticker.user_id, userId, admin)) {
+  const decision = stickerDeleteDecision(sticker.user_id, userId, admin, mfaVerified);
+  if (decision === 'mfa_required') {
+    throw new StickerServiceError('Confirme o segundo fator para excluir conteúdo de outra conta.', 403, 'MFA_REQUIRED');
+  }
+  if (decision === 'deny') {
     throw new StickerServiceError('Você só pode apagar suas próprias figurinhas.', 403);
   }
+  const elevatedAdmin = admin && mfaVerified;
 
   let deletion = supabase.from('stickers').delete().eq('id', id);
-  if (!admin) deletion = deletion.eq('user_id', userId);
+  if (!elevatedAdmin) deletion = deletion.eq('user_id', userId);
   const { data: deleted, error: deletionError } = await deletion.select('id').maybeSingle();
-  if (deletionError) throw new StickerServiceError(`Não foi possível apagar a figurinha: ${deletionError.message}`, 502);
+  if (deletionError) {
+    console.error(JSON.stringify({ event: 'sticker_delete_failed', code: deletionError.code || 'DATABASE_ERROR' }));
+    throw new StickerServiceError('Não foi possível apagar a figurinha.', 502, 'DELETE_ERROR');
+  }
   if (!deleted) {
     throw new StickerServiceError('A figurinha mudou ou já foi excluída. Atualize a página e tente novamente.', 409, 'DELETE_CONFLICT');
   }

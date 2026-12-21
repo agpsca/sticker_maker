@@ -22,14 +22,14 @@ test('usa o endereço informado pela Cloudflare quando há cf-ray', () => {
   assert.equal(getClientAddress(request), '192.0.2.9');
 });
 
-test('prefere x-real-ip quando outros proxies não fornecem endereço', () => {
+test('ignora cabeçalhos genéricos que o cliente pode falsificar', () => {
   const request = new NextRequest('https://example.com/api/auth/login', {
     headers: {
       'x-real-ip': '198.51.100.4',
       'x-forwarded-for': '203.0.113.10',
     },
   });
-  assert.equal(getClientAddress(request), '198.51.100.4');
+  assert.equal(getClientAddress(request), 'unknown');
 });
 
 test('retorna 429 com Retry-After para limite excedido', async () => {

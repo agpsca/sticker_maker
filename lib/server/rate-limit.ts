@@ -36,8 +36,6 @@ export function getClientAddress(request: NextRequest): string {
     : null;
   return cloudflareAddress
     || normalizedAddress(request.headers.get('x-vercel-forwarded-for'))
-    || normalizedAddress(request.headers.get('x-real-ip'))
-    || normalizedAddress(request.headers.get('x-forwarded-for'))
     || 'unknown';
 }
 

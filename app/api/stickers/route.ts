@@ -9,9 +9,11 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    const { user, admin } = await getAuthContext();
-    const items = await listStickers(user?.id || null, admin, request.nextUrl.searchParams.get('q') || '');
-    return NextResponse.json({ itens: items });
+    const { user, admin, mfaVerified } = await getAuthContext();
+    const items = await listStickers(user?.id || null, admin && mfaVerified, request.nextUrl.searchParams.get('q') || '');
+    const response = NextResponse.json({ itens: items });
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
   } catch (error) {
     if (error instanceof StickerServiceError) return apiError(error.status, error.message, error.code);
     console.error(error);

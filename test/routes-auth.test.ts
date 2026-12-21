@@ -7,7 +7,8 @@ import { DELETE as deleteSticker } from '../app/api/stickers/[id]/route.ts';
 import { GET as confirmEmail } from '../app/auth/confirm/route.ts';
 import { POST as registerUser } from '../app/api/auth/register/route.ts';
 import { POST as resendConfirmation } from '../app/api/auth/resend-confirmation/route.ts';
-import { POST as createSticker } from '../app/api/stickers/create/route.ts';
+import { POST as createSticker, readBoundedFormData, UploadBodyTooLargeError } from '../app/api/stickers/create/route.ts';
+import { MAX_FORM_UPLOAD_BYTES } from '../lib/constants.ts';
 
 async function withoutSupabasePublicConfig<T>(callback: () => Promise<T>): Promise<T> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -123,6 +124,18 @@ test('nega publicação sem autenticação', async () => {
     erro: 'Entre na sua conta para publicar.',
     codigo: 'AUTH_REQUIRED',
   });
+});
+
+test('interrompe upload sem Content-Length ao ultrapassar o limite', async () => {
+  const request = new NextRequest('http://localhost/api/stickers/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'multipart/form-data; boundary=test' },
+    body: Buffer.alloc(MAX_FORM_UPLOAD_BYTES + 1),
+  });
+  await assert.rejects(
+    readBoundedFormData(request),
+    (error: unknown) => error instanceof UploadBodyTooLargeError,
+  );
 });
 
 test('nega exclusão sem autenticação', async () => {

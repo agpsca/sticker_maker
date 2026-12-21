@@ -104,7 +104,7 @@ function StickerCard({ item, onOpen, onDelete }: { item: StickerView; onOpen: ()
 
 function GallerySkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Carregando figurinhas">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" role="status" aria-live="polite" aria-label="Carregando figurinhas">
       {Array.from({ length: 4 }, (_, index) => (
         <Card key={index} className="gap-4 py-0 pb-4"><Skeleton className="aspect-square w-full rounded-b-none rounded-t-xl" /><CardContent className="space-y-2"><Skeleton className="h-4 w-4/5" /><Skeleton className="h-3 w-2/3" /></CardContent></Card>
       ))}
@@ -118,6 +118,12 @@ export function Gallery() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<StickerView | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setRefreshVersion((current) => current + 1), 50 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,6 +134,7 @@ export function Gallery() {
         const route = `/stickers${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`;
         const result = await apiRequest<GalleryResponse>(route, { signal: controller.signal });
         setItems(result.itens);
+        setSelected((current) => current ? result.itens.find((item) => item.id === current.id) || null : null);
       } catch (requestError) {
         if (!(requestError instanceof DOMException && requestError.name === 'AbortError')) setError(errorMessage(requestError));
       } finally {
@@ -135,7 +142,7 @@ export function Gallery() {
       }
     }, query ? 250 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query]);
+  }, [query, refreshVersion]);
 
   async function deleteItem(item: StickerView): Promise<void> {
     await apiRequest<{ ok: true }>(`/stickers/${item.id}`, { method: 'DELETE' });
@@ -164,10 +171,11 @@ export function Gallery() {
           <div className="relative w-full sm:max-w-sm"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nome ou autor…" aria-label="Procurar figurinha" /></div>
         </div>
 
+        {!loading && <p className="sr-only" role="status" aria-live="polite">{error ? 'A galeria não pôde ser carregada.' : `${items.length} figurinha${items.length === 1 ? '' : 's'} encontrada${items.length === 1 ? '' : 's'}.`}</p>}
         {loading && <GallerySkeleton />}
         {!loading && error && <Alert variant="destructive"><TriangleAlert /><AlertTitle>Não foi possível carregar a galeria</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
         {!loading && !error && items.length === 0 && (
-          <Card className="border-dashed py-12 text-center"><CardHeader className="items-center"><span className="flex size-12 items-center justify-center rounded-xl bg-muted"><ImageIcon className="size-6 text-muted-foreground" /></span><CardTitle>{emptyMessage}</CardTitle><CardDescription>Envie um WebP de 512 × 512 e um som Opus de até 10 segundos.</CardDescription></CardHeader>{!query.trim() && <CardContent><Button asChild variant="outline"><Link href="/create">Enviar a primeira</Link></Button></CardContent>}</Card>
+          <Card className="border-dashed py-12 text-center"><CardHeader className="items-center"><span className="flex size-12 items-center justify-center rounded-xl bg-muted"><ImageIcon className="size-6 text-muted-foreground" /></span><CardTitle>{emptyMessage}</CardTitle><CardDescription>Escolha uma imagem e um áudio; o editor prepara os formatos finais.</CardDescription></CardHeader>{!query.trim() && <CardContent><Button asChild variant="outline"><Link href="/create">Enviar a primeira</Link></Button></CardContent>}</Card>
         )}
         {!loading && !error && items.length > 0 && (
           <ul className="grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">{items.map((item) => <li key={item.id}><StickerCard item={item} onOpen={() => setSelected(item)} onDelete={() => deleteItem(item)} /></li>)}</ul>
@@ -182,7 +190,7 @@ export function Gallery() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className="max-h-[65vh] w-full object-contain" src={selected.imageUrl} alt={selected.titulo} />
             </div>
-            <audio className="w-full" src={selected.soundUrl} controls autoPlay preload="metadata" />
+            <audio className="w-full" src={selected.soundUrl} controls preload="metadata" />
           </DialogContent>
         )}
       </Dialog>

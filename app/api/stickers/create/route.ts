@@ -21,7 +21,33 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+export class UploadBodyTooLargeError extends Error {}
+
+export async function readBoundedFormData(request: NextRequest): Promise<FormData> {
+  if (!request.body) return new FormData();
+  const reader = request.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_FORM_UPLOAD_BYTES) {
+        await reader.cancel();
+        throw new UploadBodyTooLargeError();
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const contentType = request.headers.get('content-type') || '';
+  return new Response(Buffer.concat(chunks, total), { headers: { 'Content-Type': contentType } }).formData();
+}
+
 function serverError(error: unknown): NextResponse {
+  if (error instanceof UploadBodyTooLargeError) return apiError(413, 'Os arquivos de origem ultrapassam o limite de 4 MB.', 'UPLOAD_TOO_LARGE');
   const limited = rateLimitError(error);
   if (limited) return limited;
   if (error instanceof StickerServiceError) return apiError(error.status, error.message, error.code);
@@ -48,7 +74,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!username) return apiError(403, 'Sua conta ainda não possui um nome de usuário.', 'PROFILE_REQUIRED');
     await enforceRateLimit({ scope: 'upload:user', identity: user.id, limit: 5, windowSeconds: 900 });
 
-    const form = await request.formData();
+    const form = await readBoundedFormData(request);
     const image = form.get('image');
     const sound = form.get('sound');
     if (!(image instanceof File) || !(sound instanceof File)) return apiError(400, 'Envie uma imagem e um áudio.');

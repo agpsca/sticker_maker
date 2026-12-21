@@ -30,6 +30,9 @@ export async function saveUsername(userId: string, value: unknown): Promise<stri
   if (error?.code === '23505') {
     throw new ProfileServiceError('Esse nome de usuário já está em uso.', 409, 'USERNAME_TAKEN');
   }
-  if (error) throw new ProfileServiceError(`Não foi possível atualizar o perfil: ${error.message}`, 502);
+  if (error) {
+    console.error(JSON.stringify({ event: 'profile_update_failed', code: error.code || 'DATABASE_ERROR' }));
+    throw new ProfileServiceError('Não foi possível atualizar o perfil.', 502);
+  }
   return data.username as string;
 }

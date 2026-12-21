@@ -64,12 +64,17 @@ export async function createSticker(
   const soundPath = `${id}/sound.opus`;
 
   const imageUpload = await supabase.storage.from(config.imageBucket).upload(imagePath, image.contents, { contentType: 'image/webp', upsert: false });
-  if (imageUpload.error) throw new StickerServiceError(`Não foi possível enviar a figurinha: ${imageUpload.error.message}`, 502, 'STORAGE_UPLOAD_ERROR');
+  if (imageUpload.error) {
+    console.error(JSON.stringify({ event: 'sticker_image_upload_failed', code: imageUpload.error.name || 'STORAGE_ERROR' }));
+    throw new StickerServiceError('Não foi possível enviar a imagem.', 502, 'STORAGE_UPLOAD_ERROR');
+  }
 
   const soundUpload = await supabase.storage.from(config.soundBucket).upload(soundPath, sound.contents, { contentType: 'audio/ogg', upsert: false });
   if (soundUpload.error) {
-    await supabase.storage.from(config.imageBucket).remove([imagePath]);
-    throw new StickerServiceError(`Não foi possível enviar o som: ${soundUpload.error.message}`, 502, 'STORAGE_UPLOAD_ERROR');
+    const cleanup = await supabase.storage.from(config.imageBucket).remove([imagePath]);
+    if (cleanup.error) console.error(JSON.stringify({ event: 'sticker_upload_rollback_failed', target: 'image' }));
+    console.error(JSON.stringify({ event: 'sticker_sound_upload_failed', code: soundUpload.error.name || 'STORAGE_ERROR' }));
+    throw new StickerServiceError('Não foi possível enviar o áudio.', 502, 'STORAGE_UPLOAD_ERROR');
   }
 
   const row = {
@@ -91,11 +96,13 @@ export async function createSticker(
 
   const { data, error } = await supabase.from('stickers').insert(row).select().single();
   if (error) {
-    await Promise.all([
+    const cleanup = await Promise.all([
       supabase.storage.from(config.imageBucket).remove([imagePath]),
       supabase.storage.from(config.soundBucket).remove([soundPath]),
     ]);
-    throw new StickerServiceError(`Não foi possível salvar a figurinha: ${error.message}`, 502, 'SUPABASE_INSERT_ERROR');
+    if (cleanup.some((result) => result.error)) console.error(JSON.stringify({ event: 'sticker_insert_rollback_failed' }));
+    console.error(JSON.stringify({ event: 'sticker_insert_failed', code: error.code || 'DATABASE_ERROR' }));
+    throw new StickerServiceError('Não foi possível salvar a figurinha.', 502, 'SUPABASE_INSERT_ERROR');
   }
   const views = await stickerViews([data as StickerRow], userId, false);
   return views[0];
