@@ -30,12 +30,14 @@ declare
   constraint_record record;
 begin
   if to_regclass('public.stickers_logs') is not null then
+    alter table public.stickers_logs drop constraint if exists stickers_logs_status;
+    alter table public.stickers_logs drop constraint if exists stickers_logs_status_check;
     for constraint_record in
       select conname
       from pg_catalog.pg_constraint
       where conrelid = 'public.stickers_logs'::regclass
         and contype = 'c'
-        and pg_catalog.pg_get_constraintdef(oid) ~* '\mstatus\M'
+        and position('sticker_status' in pg_catalog.pg_get_constraintdef(oid)) > 0
     loop
       execute format('alter table public.stickers_logs drop constraint %I', constraint_record.conname);
     end loop;
