@@ -455,6 +455,8 @@ begin
 end;
 $$;
 
+drop function if exists public.consume_moderation_monthly_quota(integer);
+
 create or replace function public.consume_moderation_monthly_quota(p_limit integer default 900)
 returns table (allowed boolean, used_requests integer, remaining_requests integer, quota_period_start date)
 language plpgsql
