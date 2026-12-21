@@ -320,8 +320,8 @@ begin
       and jobs.available_at <= v_now
       and jobs.attempt_count < jobs.max_attempts
     order by jobs.available_at, jobs.created_at
-    for update skip locked
     limit p_limit
+    for update skip locked
   ), claimed as (
     update public.moderation_jobs as jobs
     set status = 'processing',
