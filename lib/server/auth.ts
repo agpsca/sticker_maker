@@ -2,6 +2,13 @@ import type { User } from '@supabase/supabase-js';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getSupabaseAdmin } from '@/lib/server/supabase';
 
+export interface AuthContext {
+  user: User | null;
+  admin: boolean;
+  username: string | null;
+  mfaVerified: boolean;
+}
+
 export async function getCurrentUser(): Promise<User | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) return null;
   const supabase = await createSupabaseServerClient();
@@ -31,9 +38,25 @@ export async function getUsername(userId: string): Promise<string | null> {
   return data?.username || null;
 }
 
-export async function getAuthContext(): Promise<{ user: User | null; admin: boolean; username: string | null }> {
-  const user = await getCurrentUser();
-  if (!user) return { user: null, admin: false, username: null };
-  const [admin, username] = await Promise.all([isAdmin(user.id), getUsername(user.id)]);
-  return { user, admin, username };
+export async function getAuthContext(): Promise<AuthContext> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    return { user: null, admin: false, username: null, mfaVerified: false };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  const user = userError ? null : userData.user;
+  if (!user) return { user: null, admin: false, username: null, mfaVerified: false };
+
+  const [admin, username, assurance] = await Promise.all([
+    isAdmin(user.id),
+    getUsername(user.id),
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+  ]);
+  return {
+    user,
+    admin,
+    username,
+    mfaVerified: !assurance.error && assurance.data.currentLevel === 'aal2',
+  };
 }

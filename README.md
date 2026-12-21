@@ -34,12 +34,14 @@ OWNER_HASH_SECRET=64-character-random-hex-secret
 
 ## Preparar a autenticação
 
-Execute `supabase/auth.sql`, `supabase/profiles.sql` e `supabase/rate_limits.sql` no SQL Editor, nessa ordem. As migrações:
+Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql` e `supabase/storage.sql` no SQL Editor, nessa ordem. As migrações:
 
 - adicionam `user_id` à tabela `stickers`;
 - criam o índice de propriedade;
 - criam as tabelas `user_roles`, `profiles` e `api_rate_limits`;
 - instalam a função atômica `consume_rate_limit`;
+- restringem a leitura direta a figurinhas aprovadas;
+- tornam os buckets privados e limitam MIME e tamanho;
 - restringem o acesso direto a papéis, perfis e contadores de requisição.
 
 No painel do Supabase:
@@ -172,6 +174,7 @@ O servidor converte o áudio para Opus mono, 48 kHz e contêiner Ogg. Os dois ar
 - o nome exibido vem de `profiles.username`, nunca do formulário;
 - cada usuário pode alterar o próprio username pela API protegida de perfil;
 - login, recuperação de senha, upload e mutações possuem limites persistentes no PostgreSQL;
+- contas administrativas exigem TOTP e sessão `aal2` para acessar páginas e APIs de moderação;
 - a recuperação de senha usa link de uso único e encerra a sessão depois da alteração;
 - a troca de e-mail usa o fluxo de confirmação do Supabase Auth;
 - administrador em `user_roles`: aprova, rejeita e exclui qualquer envio;
@@ -200,6 +203,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `app/login/page.tsx` | Página de login, sem cadastro. |
 | `app/forgot-password/page.tsx` | Solicitação de link de recuperação. |
 | `app/reset-password/page.tsx` | Definição de uma nova senha após o callback. |
+| `app/mfa/page.tsx` | Cadastro e confirmação do segundo fator TOTP. |
 | `app/auth/callback/route.ts` | Troca o código de recuperação por uma sessão. |
 | `app/profile/page.tsx` | Página protegida para editar username e solicitar troca de e-mail. |
 | `app/admin/page.tsx` | Painel protegido de moderação. |
@@ -228,6 +232,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `supabase/auth.sql` | Migração para propriedade e papéis administrativos. |
 | `supabase/profiles.sql` | Migração para nomes públicos vinculados às contas. |
 | `supabase/rate_limits.sql` | Tabela e função atômica de rate limiting. |
+| `supabase/storage.sql` | RLS estrita, buckets privados e limites de mídia. |
 
 ## Segurança
 
@@ -236,11 +241,14 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 - usuário e permissões são verificados no servidor;
 - o `user_id` e o nome público vêm da sessão e do perfil no servidor, nunca do formulário;
 - a chave secreta não entra em componentes cliente;
-- RLS expõe publicamente apenas registros aprovados;
-- uploads passam por conversão isolada, limites de pixels, quadros, duração, tempo e tamanho;
+- RLS expõe diretamente somente registros aprovados;
+- os buckets são privados e a API entrega URLs assinadas por uma hora;
+- o painel e as APIs administrativas exigem MFA TOTP com `aal2`;
+- a CSP usa nonce por requisição e não permite `unsafe-inline` em produção;
+- o FFmpeg executa sem shell, com uma conversão por instância, timeout e limites de pixels, quadros, duração e tamanho;
 - a saída convertida passa por validação binária antes do Storage;
 - login, recuperação, publicação e mutações usam rate limit persistente;
-- mutações conferem o cabeçalho `Origin`;
+- mutações exigem um cabeçalho `Origin` válido;
 - `.env` está no `.gitignore`;
 - ações administrativas exigem registro em `user_roles`.
 

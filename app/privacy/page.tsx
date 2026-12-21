@@ -13,7 +13,7 @@ const topics = [
   {
     icon: Database,
     title: 'Armazenamento no Supabase',
-    text: 'Os metadados e o identificador da conta ficam no PostgreSQL. WebP e Opus ficam em buckets separados no Supabase Storage.',
+    text: 'Os metadados e o identificador da conta ficam no PostgreSQL. WebP e Opus ficam em buckets privados; o aplicativo cria links temporários para exibi-los.',
   },
   {
     icon: WandSparkles,

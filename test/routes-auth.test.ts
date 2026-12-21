@@ -76,6 +76,16 @@ test('nega edição de perfil sem autenticação', async () => {
   });
 });
 
+test('nega mutação sem cabeçalho Origin', async () => {
+  const request = new NextRequest('http://localhost/api/stickers/create', { method: 'POST' });
+  const response = await createSticker(request);
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), {
+    erro: 'A origem da requisição é obrigatória.',
+    codigo: 'ORIGEM_AUSENTE',
+  });
+});
+
 test('nega mutação enviada por outra origem', async () => {
   const request = new NextRequest('http://localhost/api/stickers/create', {
     method: 'POST',

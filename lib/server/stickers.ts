@@ -25,29 +25,32 @@ export class StickerServiceError extends Error {
   }
 }
 
-const STICKER_COLUMNS = 'id,user_id,name,uploader_name,image_bucket,image_path,image_size_bytes,sound_bucket,sound_path,sound_size_bytes,is_animated,sound_duration_ms,owner_hash,status,uploaded_at';
+const STICKER_COLUMNS = 'id,user_id,name,uploader_name,image_bucket,image_path,image_size_bytes,sound_bucket,sound_path,sound_size_bytes,is_animated,sound_duration_ms,status,uploaded_at';
+const SIGNED_URL_SECONDS = 3600;
 
 function cleanText(value: unknown, maximum: number, fallback = ''): string {
   const result = String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, maximum);
   return result || fallback;
 }
 
-function publicUrl(bucket: string, objectPath: string): string {
-  return getSupabaseAdmin().storage.from(bucket).getPublicUrl(objectPath).data.publicUrl;
-}
-
 export function canDeleteSticker(stickerUserId: string | null, userId: string | null, admin: boolean): boolean {
   return admin || Boolean(userId && stickerUserId === userId);
 }
 
-export function stickerView(sticker: StickerRow, userId: string | null, admin: boolean): StickerView {
+function stickerView(
+  sticker: StickerRow,
+  userId: string | null,
+  admin: boolean,
+  imageUrl: string,
+  soundUrl: string,
+): StickerView {
   const mine = Boolean(userId && sticker.user_id === userId);
   return {
     id: sticker.id,
     titulo: sticker.name,
     autor: sticker.uploader_name,
-    imageUrl: publicUrl(sticker.image_bucket, sticker.image_path),
-    soundUrl: publicUrl(sticker.sound_bucket, sticker.sound_path),
+    imageUrl,
+    soundUrl,
     animada: sticker.is_animated,
     segundos: sticker.sound_duration_ms / 1000,
     quando: sticker.uploaded_at,
@@ -57,9 +60,46 @@ export function stickerView(sticker: StickerRow, userId: string | null, admin: b
   };
 }
 
-async function fetchRows(status?: StickerStatus): Promise<StickerRow[]> {
+async function signedUrlMap(rows: StickerRow[]): Promise<Map<string, string>> {
+  const pathsByBucket = new Map<string, Set<string>>();
+  for (const row of rows) {
+    for (const [bucket, path] of [[row.image_bucket, row.image_path], [row.sound_bucket, row.sound_path]]) {
+      const paths = pathsByBucket.get(bucket) || new Set<string>();
+      paths.add(path);
+      pathsByBucket.set(bucket, paths);
+    }
+  }
+
+  const urls = new Map<string, string>();
+  await Promise.all([...pathsByBucket].map(async ([bucket, pathSet]) => {
+    const { data, error } = await getSupabaseAdmin().storage.from(bucket).createSignedUrls([...pathSet], SIGNED_URL_SECONDS);
+    if (error) throw new StickerServiceError(`Não foi possível assinar os arquivos: ${error.message}`, 502, 'STORAGE_SIGN_ERROR');
+    for (const item of data) {
+      if (item.error || !item.path || !item.signedUrl) {
+        throw new StickerServiceError('Não foi possível assinar um arquivo da figurinha.', 502, 'STORAGE_SIGN_ERROR');
+      }
+      urls.set(`${bucket}\0${item.path}`, item.signedUrl);
+    }
+  }));
+  return urls;
+}
+
+export async function stickerViews(rows: StickerRow[], userId: string | null, admin: boolean): Promise<StickerView[]> {
+  if (!rows.length) return [];
+  const urls = await signedUrlMap(rows);
+  return rows.map((row) => {
+    const imageUrl = urls.get(`${row.image_bucket}\0${row.image_path}`);
+    const soundUrl = urls.get(`${row.sound_bucket}\0${row.sound_path}`);
+    if (!imageUrl || !soundUrl) throw new StickerServiceError('A URL assinada da figurinha está incompleta.', 502, 'STORAGE_SIGN_ERROR');
+    return stickerView(row, userId, admin, imageUrl, soundUrl);
+  });
+}
+
+async function fetchRows(status: StickerStatus | undefined, userId: string | null): Promise<StickerRow[]> {
   let query = getSupabaseAdmin().from('stickers').select(STICKER_COLUMNS).order('uploaded_at', { ascending: false }).limit(200);
   if (status) query = query.eq('status', status);
+  else if (userId) query = query.or(`status.eq.approved,user_id.eq.${userId}`);
+  else query = query.eq('status', 'approved');
   const { data, error } = await query;
   if (error) throw new StickerServiceError(`Não foi possível consultar o Supabase: ${error.message}`, 502, 'SUPABASE_QUERY_ERROR');
   return data as StickerRow[];
@@ -67,14 +107,13 @@ async function fetchRows(status?: StickerStatus): Promise<StickerRow[]> {
 
 export async function listStickers(userId: string | null, admin: boolean, search: string): Promise<StickerView[]> {
   const query = cleanText(search, 80).toLocaleLowerCase('pt-BR');
-  return (await fetchRows())
-    .filter((item) => item.status === 'approved' || (userId && item.user_id === userId))
-    .filter((item) => !query || `${item.name} ${item.uploader_name}`.toLocaleLowerCase('pt-BR').includes(query))
-    .map((item) => stickerView(item, userId, admin));
+  const rows = (await fetchRows(undefined, userId))
+    .filter((item) => !query || `${item.name} ${item.uploader_name}`.toLocaleLowerCase('pt-BR').includes(query));
+  return stickerViews(rows, userId, admin);
 }
 
 export async function listPendingStickers(userId: string): Promise<StickerView[]> {
-  return (await fetchRows('pending')).map((item) => stickerView(item, userId, true));
+  return stickerViews(await fetchRows('pending', null), userId, true);
 }
 
 export async function updateStickerStatus(id: string, status: Exclude<StickerStatus, 'pending'>): Promise<void> {

@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import type { StickerView } from '@/lib/types';
 import { prepareStickerImage, prepareStickerSound, StickerConversionBusyError } from '@/lib/server/sticker-conversion';
 import { getSupabaseAdmin, getSupabaseConfig } from '@/lib/server/supabase';
-import { stickerView, StickerServiceError, type StickerRow } from '@/lib/server/stickers';
+import { stickerViews, StickerServiceError, type StickerRow } from '@/lib/server/stickers';
 
 export interface NewStickerFiles {
   image: Buffer;
@@ -87,5 +87,6 @@ export async function createSticker(
     ]);
     throw new StickerServiceError(`Não foi possível salvar a figurinha: ${error.message}`, 502, 'SUPABASE_INSERT_ERROR');
   }
-  return stickerView(data as StickerRow, userId, false);
+  const views = await stickerViews([data as StickerRow], userId, false);
+  return views[0];
 }

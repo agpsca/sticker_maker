@@ -16,7 +16,7 @@ export function rateLimitError(error: unknown): NextResponse<ApiErrorBody> | nul
 
 export function rejectInvalidOrigin(request: NextRequest): NextResponse<ApiErrorBody> | null {
   const origin = request.headers.get('origin');
-  if (!origin) return null;
+  if (!origin) return apiError(403, 'A origem da requisição é obrigatória.', 'ORIGEM_AUSENTE');
   try {
     if (new URL(origin).host === request.headers.get('host')) return null;
   } catch {

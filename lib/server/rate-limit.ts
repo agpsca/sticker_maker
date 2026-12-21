@@ -65,9 +65,11 @@ export async function enforceRateLimit(rule: RateLimitRule): Promise<void> {
   const result = (Array.isArray(data) ? data[0] : data) as RateLimitResult | null;
   if (!result || typeof result.allowed !== 'boolean') throw new Error('O Supabase retornou um rate limit inválido.');
   if (!result.allowed) {
+    const retryAfter = Math.max(1, Number(result.retry_after_seconds) || rule.windowSeconds);
+    console.warn(JSON.stringify({ event: 'rate_limit_exceeded', scope: rule.scope, retryAfter }));
     throw new RateLimitError(
       'Muitas tentativas. Aguarde antes de tentar novamente.',
-      Math.max(1, Number(result.retry_after_seconds) || rule.windowSeconds),
+      retryAfter,
     );
   }
 }

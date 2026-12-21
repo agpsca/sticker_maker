@@ -37,10 +37,32 @@ async function main() {
 
   const { data: buckets, error: bucketError } = await supabase.storage.listBuckets();
   if (bucketError) throw new Error(`Storage: ${bucketError.message}`);
-  for (const name of [imageBucket, soundBucket]) {
-    if (!buckets.some((bucket) => bucket.name === name)) throw new Error(`Bucket ausente: ${name}`);
-    console.log(`✓ Bucket ${name}: acessível`);
+  const bucketExpectations = [
+    { name: imageBucket, mime: 'image/webp', maximum: 512_000 },
+    { name: soundBucket, mime: 'audio/ogg', maximum: 1_048_576 },
+  ];
+  for (const expected of bucketExpectations) {
+    const bucket = buckets.find((item) => item.name === expected.name);
+    if (!bucket) throw new Error(`Bucket ausente: ${expected.name}`);
+    if (bucket.public) throw new Error(`O bucket ${expected.name} ainda está público. Execute supabase/storage.sql.`);
+    if (Number(bucket.file_size_limit) !== expected.maximum) throw new Error(`Limite incorreto no bucket ${expected.name}.`);
+    if (!bucket.allowed_mime_types?.includes(expected.mime)) throw new Error(`MIME obrigatório ausente no bucket ${expected.name}.`);
+    console.log(`✓ Bucket ${expected.name}: privado e limitado`);
   }
+
+  const publicClient = createClient(url, publishableKey, {
+    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
+  });
+  const { data: publicStickers, error: publicStickerError } = await publicClient.from('stickers').select('status');
+  if (publicStickerError) throw new Error(`Leitura pública de stickers: ${publicStickerError.message}`);
+  if (publicStickers.some((sticker) => sticker.status !== 'approved')) {
+    throw new Error('A política pública expôs uma figurinha não aprovada.');
+  }
+  for (const protectedTable of ['profiles', 'user_roles', 'api_rate_limits']) {
+    const { error } = await publicClient.from(protectedTable).select('*').limit(1);
+    if (!error) throw new Error(`A tabela ${protectedTable} está acessível com a chave pública.`);
+  }
+  console.log('✓ RLS público: somente stickers aprovados');
 
   const schemaResponse = await fetch(`${url}/rest/v1/`, {
     headers: {
