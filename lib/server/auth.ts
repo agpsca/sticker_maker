@@ -1,4 +1,5 @@
 import type { User } from '@supabase/supabase-js';
+import { cookies } from 'next/headers';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getSupabaseAdmin } from '@/lib/server/supabase';
 
@@ -9,8 +10,14 @@ export interface AuthContext {
   mfaVerified: boolean;
 }
 
+async function hasSupabaseSessionCookie(): Promise<boolean> {
+  const cookieStore = await cookies();
+  return cookieStore.getAll().some(({ name }) => name.startsWith('sb-') && name.includes('-auth-token'));
+}
+
 export async function getCurrentUser(): Promise<User | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) return null;
+  if (!await hasSupabaseSessionCookie()) return null;
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getUser();
   if (error) return null;
@@ -40,6 +47,9 @@ export async function getUsername(userId: string): Promise<string | null> {
 
 export async function getAuthContext(): Promise<AuthContext> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    return { user: null, admin: false, username: null, mfaVerified: false };
+  }
+  if (!await hasSupabaseSessionCookie()) {
     return { user: null, admin: false, username: null, mfaVerified: false };
   }
 
