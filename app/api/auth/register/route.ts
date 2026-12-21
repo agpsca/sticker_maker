@@ -1,9 +1,10 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { apiError, rateLimitError, rejectInvalidOrigin } from '@/lib/server/http';
-import { isUsernameAvailable, normalizeUsername, ProfileServiceError } from '@/lib/server/profiles';
+import { normalizeUsername, ProfileServiceError } from '@/lib/server/profiles';
 import { enforceRateLimit, getClientAddress } from '@/lib/server/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { TERMS_VERSION } from '@/lib/terms';
 import { TURNSTILE_SITE_KEY } from '@/lib/turnstile';
 
 export const runtime = 'nodejs';
@@ -21,13 +22,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const body = await request.json() as { email?: unknown; password?: unknown; username?: unknown; captchaToken?: unknown };
+    const body = await request.json() as { email?: unknown; password?: unknown; username?: unknown; captchaToken?: unknown; acceptedTerms?: unknown };
     const email = String(body.email ?? '').trim().toLowerCase();
     const password = typeof body.password === 'string' ? body.password : '';
     const username = normalizeUsername(body.username);
     const token = captchaToken(body.captchaToken);
     if (!email || email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) return apiError(400, 'Informe um e-mail válido.', 'INVALID_EMAIL');
-    if (password.length < 10 || password.length > 72) return apiError(400, 'Use uma senha com 10 a 72 caracteres.', 'INVALID_PASSWORD');
+    if (password.length < 12 || password.length > 72) return apiError(400, 'Use uma senha com 12 a 72 caracteres.', 'INVALID_PASSWORD');
+    if (body.acceptedTerms !== true) return apiError(400, 'Aceite os termos e a política de privacidade.', 'TERMS_REQUIRED');
     if (!token) return apiError(400, 'Conclua a verificação anti-bot.', 'CAPTCHA_REQUIRED');
 
     const address = getClientAddress(request);
@@ -37,8 +39,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       enforceRateLimit({ scope: 'register:username', identity: username, limit: 3, windowSeconds: 3600 }),
     ]);
 
-    if (!await isUsernameAvailable(username)) return apiError(409, 'Esse nome de usuário já está em uso.', 'USERNAME_TAKEN');
-
     const supabase = await createSupabaseServerClient();
     const emailRedirectTo = new URL('/auth/callback?next=/profile', request.url).toString();
     const { data, error } = await supabase.auth.signUp({
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       options: {
         captchaToken: token,
         emailRedirectTo,
-        data: { username },
+        data: { username, terms_version: TERMS_VERSION },
       },
     });
 
@@ -56,6 +56,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (message.includes('captcha')) return apiError(400, 'A verificação anti-bot expirou. Tente novamente.', 'CAPTCHA_FAILED');
       if (message.includes('signup') && message.includes('disabled')) {
         return apiError(503, 'O cadastro ainda não foi habilitado.', 'REGISTRATION_DISABLED');
+      }
+      if (message.includes('password') && (message.includes('weak') || message.includes('contain') || message.includes('breach') || message.includes('pwned'))) {
+        return apiError(400, 'A senha não atende aos requisitos de segurança.', 'WEAK_PASSWORD');
       }
       if (message.includes('username') || message.includes('database error saving new user')) {
         return apiError(409, 'Esse nome de usuário já está em uso.', 'USERNAME_TAKEN');

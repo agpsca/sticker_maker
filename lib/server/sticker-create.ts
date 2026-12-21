@@ -1,6 +1,11 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import type { StickerView } from '@/lib/types';
 import { prepareStickerImage, prepareStickerSound, StickerConversionBusyError } from '@/lib/server/sticker-conversion';
+import {
+  StickerEditValidationError,
+  type StickerAudioEdit,
+  type StickerImageEdit,
+} from '@/lib/sticker-edits';
 import { getSupabaseAdmin, getSupabaseConfig } from '@/lib/server/supabase';
 import { stickerViews, StickerServiceError, type StickerRow } from '@/lib/server/stickers';
 
@@ -11,6 +16,8 @@ export interface NewStickerFiles {
 
 export interface NewStickerFields {
   name: unknown;
+  imageEdit?: StickerImageEdit;
+  audioEdit?: StickerAudioEdit;
 }
 
 function cleanText(value: unknown, maximum: number): string {
@@ -31,12 +38,15 @@ export async function createSticker(
   let image;
   let sound;
   try {
-    image = await prepareStickerImage(files.image);
-    sound = await prepareStickerSound(files.sound, signal);
+    image = await prepareStickerImage(files.image, fields.imageEdit);
+    sound = await prepareStickerSound(files.sound, fields.audioEdit, signal);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     if (error instanceof StickerConversionBusyError) {
       throw new StickerServiceError(error.message, 503, 'CONVERTER_BUSY');
+    }
+    if (error instanceof StickerEditValidationError) {
+      throw new StickerServiceError(error.message, 400, 'INVALID_EDIT');
     }
     throw new StickerServiceError(error instanceof Error ? error.message : 'Os arquivos são inválidos.', 415, 'MEDIA_CONVERSION_FAILED');
   }

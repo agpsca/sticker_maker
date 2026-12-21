@@ -22,9 +22,10 @@ async function main() {
   if (!settingsResponse.ok) throw new Error(`Supabase Auth indisponível (${settingsResponse.status}).`);
   const settings = await settingsResponse.json() as { external?: { email?: boolean }; disable_signup?: boolean; mailer_autoconfirm?: boolean };
   if (!settings.external?.email) throw new Error('O provedor de e-mail do Supabase Auth está desativado.');
+  if (settings.disable_signup) throw new Error('O cadastro público está desativado no Supabase Auth.');
   if (settings.mailer_autoconfirm) throw new Error('A confirmação de e-mail está desativada no Supabase Auth.');
 
-  const tables = ['stickers', 'profiles', 'user_roles'] as const;
+  const tables = ['stickers', 'profiles', 'user_roles', 'terms_acceptances'] as const;
   for (const table of tables) {
     const { count, error } = await supabase.from(table).select('*', { count: 'exact', head: true });
     if (error) throw new Error(`Tabela ${table}: ${error.message}`);
@@ -59,7 +60,7 @@ async function main() {
   if (publicStickers.some((sticker) => sticker.status !== 'approved')) {
     throw new Error('A política pública expôs uma figurinha não aprovada.');
   }
-  for (const protectedTable of ['profiles', 'user_roles', 'api_rate_limits']) {
+  for (const protectedTable of ['profiles', 'user_roles', 'api_rate_limits', 'terms_acceptances']) {
     const { error } = await publicClient.from(protectedTable).select('*').limit(1);
     if (!error) throw new Error(`A tabela ${protectedTable} está acessível com a chave pública.`);
   }

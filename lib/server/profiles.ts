@@ -16,16 +16,6 @@ export function normalizeUsername(value: unknown): string {
   return username;
 }
 
-export async function isUsernameAvailable(username: string): Promise<boolean> {
-  const { data, error } = await getSupabaseAdmin()
-    .from('profiles')
-    .select('user_id')
-    .eq('username', username)
-    .maybeSingle();
-  if (error) throw new ProfileServiceError(`Não foi possível consultar o nome de usuário: ${error.message}`, 502);
-  return !data;
-}
-
 export async function saveUsername(userId: string, value: unknown): Promise<string> {
   const username = normalizeUsername(value);
   const { data, error } = await getSupabaseAdmin()

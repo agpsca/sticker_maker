@@ -7,6 +7,11 @@ import {
   MAX_SOURCE_SOUND_BYTES,
 } from '@/lib/constants';
 import { getAuthContext } from '@/lib/server/auth';
+import {
+  StickerEditValidationError,
+  validateAudioEdit,
+  validateImageEdit,
+} from '@/lib/sticker-edits';
 import { createSticker } from '@/lib/server/sticker-create';
 import { apiError, rateLimitError, rejectInvalidOrigin } from '@/lib/server/http';
 import { enforceRateLimit } from '@/lib/server/rate-limit';
@@ -20,6 +25,7 @@ function serverError(error: unknown): NextResponse {
   const limited = rateLimitError(error);
   if (limited) return limited;
   if (error instanceof StickerServiceError) return apiError(error.status, error.message, error.code);
+  if (error instanceof StickerEditValidationError) return apiError(400, error.message, 'INVALID_EDIT');
   if (error instanceof DOMException && error.name === 'AbortError') return apiError(499, 'O envio foi cancelado.', 'UPLOAD_ABORTED');
   console.error(error);
   const message = error instanceof Error && (error.message.includes('configuração') || error.message.includes('variável de ambiente'))
@@ -50,8 +56,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (sound.size > MAX_SOURCE_SOUND_BYTES) return apiError(413, 'O áudio de origem deve ter no máximo 3 MB.', 'SOUND_TOO_LARGE');
     if (image.size + sound.size > MAX_SOURCE_FILES_BYTES) return apiError(413, 'Os dois arquivos juntos devem ter no máximo 4 MB.', 'UPLOAD_TOO_LARGE');
 
+    const imageEditRequested = form.get('imageEdit') === '1';
+    const imageEdit = imageEditRequested ? validateImageEdit({
+      zoom: form.get('imageZoom'),
+      positionX: form.get('imagePositionX'),
+      positionY: form.get('imagePositionY'),
+      background: form.get('imageBackground'),
+      backgroundColor: form.get('imageBackgroundColor'),
+    }) : undefined;
+    const audioFields = [form.get('audioStartMs'), form.get('audioEndMs'), form.get('audioVolume')];
+    const audioEdit = audioFields.every((value) => value === null) ? undefined : validateAudioEdit({
+      startMs: audioFields[0],
+      endMs: audioFields[1],
+      volume: audioFields[2],
+    });
+
     const item = await createSticker(
-      { name: form.get('name') },
+      { name: form.get('name'), imageEdit, audioEdit },
       {
         image: Buffer.from(await image.arrayBuffer()),
         sound: Buffer.from(await sound.arrayBuffer()),

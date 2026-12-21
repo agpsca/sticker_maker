@@ -20,8 +20,8 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
 
     const body = await request.json() as { password?: unknown };
     const password = typeof body.password === 'string' ? body.password : '';
-    if (password.length < 8 || password.length > 72) {
-      return apiError(400, 'Use uma senha com 8 a 72 caracteres.', 'INVALID_PASSWORD');
+    if (password.length < 12 || password.length > 72) {
+      return apiError(400, 'Use uma senha com 12 a 72 caracteres.', 'INVALID_PASSWORD');
     }
 
     const { error } = await supabase.auth.updateUser({ password });

@@ -39,11 +39,11 @@ Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql`
 
 - adicionam `user_id` à tabela `stickers`;
 - criam o índice de propriedade;
-- criam as tabelas `user_roles`, `profiles` e `api_rate_limits`;
+- criam as tabelas `user_roles`, `profiles`, `terms_acceptances` e `api_rate_limits`;
 - instalam a função atômica `consume_rate_limit`;
 - restringem a leitura direta a figurinhas aprovadas;
 - tornam os buckets privados e limitam MIME e tamanho;
-- criam o perfil na mesma transação que registra o usuário;
+- criam o perfil e registram a versão dos termos na mesma transação que cria o usuário;
 - restringem o acesso direto a papéis, perfis e contadores de requisição.
 
 No painel do Supabase:
@@ -57,7 +57,7 @@ No painel do Supabase:
 
 A Sitekey do Turnstile é pública e pode ser substituída por `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. A Secret key fica somente no Supabase e nunca entra no `.env` do aplicativo.
 
-O cadastro em `/register` grava `username` nos metadados do Auth. O trigger de `supabase/signup.sql` valida esse nome e cria `profiles` na mesma transação. O nome deve ter de 3 a 20 caracteres e aceitar somente letras minúsculas, números e `_`. Depois da confirmação do e-mail, o usuário pode editar o nome em `/profile`.
+O cadastro em `/register` grava `username` e a versão aceita dos termos nos metadados do Auth. O trigger de `supabase/signup.sql` valida os dados, cria `profiles` e registra `terms_acceptances` na mesma transação. O nome deve ter de 3 a 20 caracteres e aceitar somente letras minúsculas, números e `_`. Depois da confirmação do e-mail, o usuário pode editar o nome em `/profile`.
 
 Para transformar um usuário em administrador:
 
@@ -69,7 +69,11 @@ where email = 'admin@example.com'
 on conflict (user_id, role) do nothing;
 ```
 
-A API obtém o UUID da sessão e nunca aceita `user_id` enviado pelo navegador. Contas criadas manualmente pelo painel precisam incluir um `username` válido nos metadados para que o trigger aceite a criação.
+A API obtém o UUID da sessão e nunca aceita `user_id` enviado pelo navegador. Contas criadas manualmente pelo painel precisam incluir `username` e `terms_version: "2026-12-21"` nos metadados para que o trigger aceite a criação.
+
+## E-mail de produção
+
+O provedor de e-mail padrão do Supabase é limitado a cerca de duas mensagens por hora. Antes de divulgar o cadastro, configure um SMTP próprio em **Authentication → SMTP Settings** e ajuste os limites de envio do Auth para a capacidade do provedor. Confirmação, recuperação e troca de e-mail dependem desse serviço.
 
 ## Executar
 
@@ -115,6 +119,18 @@ Redirect URL de produção do perfil: https://seu-dominio.com/profile
 Redirect URL de produção de recuperação: https://seu-dominio.com/auth/callback
 ```
 
+Para que confirmação e recuperação funcionem mesmo quando o e-mail abre em outro navegador, ajuste os links em **Authentication → Email Templates**:
+
+```text
+Confirm signup:
+{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/profile
+
+Reset password:
+{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password
+```
+
+A rota `/auth/confirm` valida o token de uso único no servidor e cria a sessão em cookies.
+
 Execute `pnpm verify:supabase` antes do deploy. O comando faz consultas somente de leitura e confirma Auth, tabelas, buckets e a função de rate limiting.
 
 Mantenha **Secure email change** habilitado no provedor Email. Assim, o Supabase exige as confirmações configuradas antes de substituir o endereço atual.
@@ -144,16 +160,16 @@ Mantenha **Secure email change** habilitado no provedor Email. Assim, o Supabase
 - até 4096 × 4096 pixels;
 - animações com até 100 quadros e 10 segundos.
 
-O servidor redimensiona a imagem para 512 × 512 e gera WebP. A saída estática deve ter até 100 KB. A animada deve ter até 500 KB, e cada quadro precisa durar pelo menos 8 ms.
+O editor recorta e reposiciona imagens estáticas antes de gerar WebP 512 × 512. GIFs e WebPs animados preservam os quadros e não recebem recorte. A saída estática deve ter até 100 KB. A animada deve ter até 500 KB, e cada quadro precisa durar pelo menos 8 ms.
 
 ### Áudio de origem
 
 - Opus, Ogg, MP3, WAV, M4A, AAC ou WebM;
 - até 3 MB;
 - um ou dois canais;
-- duração máxima de 10 segundos.
+- duração de origem máxima de 5 minutos.
 
-O servidor converte o áudio para Opus mono, 48 kHz e contêiner Ogg. Os dois arquivos de origem, juntos, devem ter até 4 MB. O servidor confere o conteúdo binário; extensão e MIME informados pelo navegador não bastam.
+O editor seleciona um trecho de até 10 segundos e permite reduzir o volume. O servidor converte o trecho para Opus mono, 48 kHz e contêiner Ogg. Os dois arquivos de origem, juntos, devem ter até 4 MB. O servidor confere o conteúdo binário; extensão e MIME informados pelo navegador não bastam.
 
 ## Autorização
 
@@ -174,15 +190,16 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 ## Fluxo de publicação
 
 1. a página `/create` exige sessão válida;
-2. o navegador envia nome, imagem e áudio para `POST /api/stickers/create`;
-3. o servidor identifica `auth.users.id`, consulta `profiles.username` e aplica o rate limit;
-4. Sharp converte a imagem para WebP 512 × 512;
-5. FFmpeg converte o áudio para Opus em contêiner Ogg;
-6. os validadores conferem dimensões, quadros, codec, duração e tamanhos;
-7. os arquivos finais são enviados aos buckets usando um UUID;
-8. os metadados são inseridos em `stickers` com `user_id` e status `pending`;
-9. o trigger do banco registra o evento em `stickers_logs`;
-10. um administrador decide pela aprovação ou rejeição.
+2. o navegador permite recortar imagem estática, ajustar fundo, selecionar até 10 segundos de áudio e reduzir o volume;
+3. o navegador envia nome, arquivos originais e parâmetros do editor para `POST /api/stickers/create`;
+4. o servidor identifica `auth.users.id`, consulta `profiles.username`, valida novamente os parâmetros e aplica o rate limit;
+5. Sharp aplica recorte, posição, zoom e fundo antes de gerar WebP 512 × 512;
+6. FFmpeg recorta o áudio, aplica volume e gera Opus em contêiner Ogg;
+7. os validadores conferem dimensões, quadros, codec, duração e tamanhos;
+8. os arquivos finais são enviados aos buckets usando um UUID;
+9. os metadados são inseridos em `stickers` com `user_id` e status `pending`;
+10. o trigger do banco registra o evento em `stickers_logs`;
+11. um administrador decide pela aprovação ou rejeição.
 
 ## Estrutura principal
 
@@ -193,7 +210,8 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `app/forgot-password/page.tsx` | Solicitação de link de recuperação. |
 | `app/reset-password/page.tsx` | Definição de uma nova senha após o callback. |
 | `app/mfa/page.tsx` | Cadastro e confirmação do segundo fator TOTP. |
-| `app/auth/callback/route.ts` | Troca o código de recuperação por uma sessão. |
+| `app/auth/callback/route.ts` | Troca o código PKCE de recuperação por uma sessão. |
+| `app/auth/confirm/route.ts` | Valida tokens de e-mail sem depender do navegador original. |
 | `app/profile/page.tsx` | Página protegida para editar username e solicitar troca de e-mail. |
 | `app/admin/page.tsx` | Painel protegido de moderação. |
 | `app/api/auth/` | Cadastro, login, recuperação e redefinição com rate limit e CAPTCHA. |
@@ -208,7 +226,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `components/profile-form.tsx` | Edição do username e solicitação de troca de e-mail. |
 | `components/admin-panel.tsx` | Aprovação, rejeição e exclusão. |
 | `components/gallery.tsx` | Galeria e reprodução do som. |
-| `components/sticker-creator.tsx` | Formulário de imagem e áudio com conversão no servidor. |
+| `components/sticker-creator.tsx` | Editor de recorte, fundo, trecho de áudio, volume e envio. |
 | `lib/supabase/client.ts` | Cliente de autenticação do navegador. |
 | `lib/supabase/server.ts` | Cliente SSR baseado em cookies. |
 | `lib/server/auth.ts` | Usuário atual, perfil e papel administrativo. |
@@ -216,7 +234,8 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `lib/server/supabase.ts` | Cliente administrativo secreto. |
 | `lib/server/stickers.ts` | Consulta, moderação, exclusão e propriedade. |
 | `lib/server/sticker-create.ts` | Upload, inserção e rollback da publicação. |
-| `lib/server/sticker-conversion.ts` | Conversão com Sharp e FFmpeg. |
+| `lib/server/sticker-conversion.ts` | Conversão e aplicação dos ajustes com Sharp e FFmpeg. |
+| `lib/sticker-edits.ts` | Tipos, limites e validação dos parâmetros do editor. |
 | `lib/server/sticker-media.ts` | Validação final de WebP e Opus. |
 | `lib/server/rate-limit.ts` | Limites persistentes por IP, conta ou usuário. |
 | `proxy.ts` | Renovação da sessão Supabase. |
@@ -224,11 +243,12 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `supabase/profiles.sql` | Migração para nomes públicos vinculados às contas. |
 | `supabase/rate_limits.sql` | Tabela e função atômica de rate limiting. |
 | `supabase/storage.sql` | RLS estrita, buckets privados e limites de mídia. |
-| `supabase/signup.sql` | Trigger transacional para criar o perfil no cadastro. |
+| `supabase/signup.sql` | Trigger transacional para criar perfil e registrar os termos aceitos. |
 
 ## Segurança
 
 - cadastro, login e recuperação usam Cloudflare Turnstile;
+- senhas novas exigem pelo menos 12 caracteres e seguem os requisitos definidos no Supabase;
 - novos usuários precisam confirmar o e-mail antes de entrar;
 - sessões são gerenciadas pelo `@supabase/ssr` em cookies;
 - usuário e permissões são verificados no servidor;

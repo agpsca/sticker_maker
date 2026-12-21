@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { GET as listPendingStickers } from '../app/api/admin/stickers/route.ts';
 import { PATCH as updateProfile } from '../app/api/profile/route.ts';
 import { DELETE as deleteSticker } from '../app/api/stickers/[id]/route.ts';
+import { GET as confirmEmail } from '../app/auth/confirm/route.ts';
 import { POST as registerUser } from '../app/api/auth/register/route.ts';
 import { POST as createSticker } from '../app/api/stickers/create/route.ts';
 
@@ -30,6 +31,7 @@ test('exige Turnstile no cadastro', async () => {
       username: 'novo_usuario',
       email: 'novo@example.com',
       password: 'uma-senha-segura',
+      acceptedTerms: true,
     }),
   });
   const response = await registerUser(request);
@@ -38,6 +40,52 @@ test('exige Turnstile no cadastro', async () => {
     erro: 'Conclua a verificação anti-bot.',
     codigo: 'CAPTCHA_REQUIRED',
   });
+});
+
+test('rejeita senha curta no cadastro', async () => {
+  const request = new NextRequest('http://localhost/api/auth/register', {
+    method: 'POST',
+    headers: { host: 'localhost', origin: 'http://localhost', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'novo_usuario',
+      email: 'novo@example.com',
+      password: 'curta123',
+      captchaToken: 'token-com-tamanho-suficiente-para-o-teste',
+      acceptedTerms: true,
+    }),
+  });
+  const response = await registerUser(request);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    erro: 'Use uma senha com 12 a 72 caracteres.',
+    codigo: 'INVALID_PASSWORD',
+  });
+});
+
+test('exige aceite dos termos no cadastro', async () => {
+  const request = new NextRequest('http://localhost/api/auth/register', {
+    method: 'POST',
+    headers: { host: 'localhost', origin: 'http://localhost', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'novo_usuario',
+      email: 'novo@example.com',
+      password: 'uma-senha-segura',
+      captchaToken: 'token-com-tamanho-suficiente-para-o-teste',
+    }),
+  });
+  const response = await registerUser(request);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    erro: 'Aceite os termos e a política de privacidade.',
+    codigo: 'TERMS_REQUIRED',
+  });
+});
+
+test('rejeita confirmação de e-mail sem token', async () => {
+  const request = new NextRequest('http://localhost/auth/confirm?type=email');
+  const response = await confirmEmail(request);
+  assert.equal(response.status, 307);
+  assert.equal(response.headers.get('location'), 'http://localhost/login?verification=invalid');
 });
 
 test('nega a fila de moderação sem autenticação', async () => {

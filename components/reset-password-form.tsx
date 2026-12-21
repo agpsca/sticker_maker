@@ -46,12 +46,12 @@ export function ResetPasswordForm() {
       <CardHeader className="items-center text-center">
         <span className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary"><KeyRound className="size-6" /></span>
         <CardTitle className="text-2xl">Escolher nova senha</CardTitle>
-        <CardDescription>Use de 8 a 72 caracteres. Depois da alteração, entre novamente na sua conta.</CardDescription>
+        <CardDescription>Use de 12 a 72 caracteres. Depois da alteração, entre novamente na sua conta.</CardDescription>
       </CardHeader>
       <CardContent>
         <form className="space-y-5" onSubmit={submit}>
-          <div className="space-y-2"><Label htmlFor="new-password">Nova senha</Label><Input id="new-password" type="password" minLength={8} maxLength={72} autoComplete="new-password" required value={password} disabled={saving || saved} onChange={(event) => setPassword(event.target.value)} /></div>
-          <div className="space-y-2"><Label htmlFor="confirm-password">Confirmar senha</Label><Input id="confirm-password" type="password" minLength={8} maxLength={72} autoComplete="new-password" required value={confirmation} disabled={saving || saved} onChange={(event) => setConfirmation(event.target.value)} /></div>
+          <div className="space-y-2"><Label htmlFor="new-password">Nova senha</Label><Input id="new-password" type="password" minLength={12} maxLength={72} autoComplete="new-password" required value={password} disabled={saving || saved} onChange={(event) => setPassword(event.target.value)} /></div>
+          <div className="space-y-2"><Label htmlFor="confirm-password">Confirmar senha</Label><Input id="confirm-password" type="password" minLength={12} maxLength={72} autoComplete="new-password" required value={confirmation} disabled={saving || saved} onChange={(event) => setConfirmation(event.target.value)} /></div>
           {error && <Alert variant="destructive"><TriangleAlert /><AlertTitle>A senha não foi alterada</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {saved && <Alert><CheckCircle2 className="text-primary" /><AlertTitle>Senha alterada</AlertTitle><AlertDescription>Redirecionando para o login…</AlertDescription></Alert>}
           <Button className="w-full" type="submit" size="lg" disabled={saving || saved}>

@@ -8,7 +8,7 @@ const topics = [
   {
     icon: Cookie,
     title: 'Autenticação',
-    text: 'O Supabase Auth mantém a sessão em cookies. O e-mail identifica a conta, mas a galeria exibe somente o nome público do perfil.',
+    text: 'O Supabase Auth mantém a sessão em cookies. O e-mail identifica a conta; a galeria exibe o nome público. A versão aceita dos termos fica vinculada ao usuário.',
   },
   {
     icon: Database,
