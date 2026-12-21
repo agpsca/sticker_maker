@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Analytics } from '@vercel/analytics/next';
 import { Geist } from 'next/font/google';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
@@ -30,6 +31,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <span>Hub comunitário de figurinhas com som. Publique somente conteúdo que você pode compartilhar.</span>
           <nav className="flex items-center" aria-label="Links legais"><Button asChild variant="link" size="sm"><Link href="/privacy">Privacidade</Link></Button><Button asChild variant="link" size="sm"><Link href="/terms">Termos</Link></Button></nav>
         </footer>
+        <Analytics />
       </body>
     </html>
   );

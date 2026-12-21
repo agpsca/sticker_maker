@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Cookie, Database, ShieldCheck, Trash2, WandSparkles } from 'lucide-react';
+import { ChartNoAxesCombined, Cookie, Database, ShieldCheck, Trash2, WandSparkles } from 'lucide-react';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export const metadata: Metadata = { title: 'Privacidade' };
@@ -24,6 +24,11 @@ const topics = [
     icon: ShieldCheck,
     title: 'Proteção contra abuso',
     text: 'Cloudflare Turnstile verifica cadastro, login e recuperação de senha para reduzir ações automatizadas.',
+  },
+  {
+    icon: ChartNoAxesCombined,
+    title: 'Métricas de acesso',
+    text: 'Vercel Web Analytics registra acessos e uso agregado sem cookies de terceiros. O aplicativo não envia e-mail, username ou arquivos como eventos personalizados.',
   },
   {
     icon: Trash2,

@@ -18,3 +18,11 @@ As telas de autenticação usam [`@marsidev/react-turnstile`](https://github.com
 - Licença: MIT.
 - Texto da licença instalado: `node_modules/@marsidev/react-turnstile/LICENSE`.
 - Código-fonte: <https://github.com/marsidev/react-turnstile>.
+
+## @vercel/analytics 2.0.1
+
+O layout usa [`@vercel/analytics`](https://github.com/vercel/analytics) para registrar métricas agregadas de acesso.
+
+- Licença: MIT.
+- Texto da licença instalado: `node_modules/@vercel/analytics/LICENSE`.
+- Código-fonte: <https://github.com/vercel/analytics>.

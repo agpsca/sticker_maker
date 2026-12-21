@@ -2,7 +2,7 @@
 
 [Aplicativo em produção](https://stickermaker.agpsca.com) · [Licença MIT](LICENSE) · [Como contribuir](CONTRIBUTING.md)
 
-Hub comunitário para publicar figurinhas com som. O servidor converte imagens comuns para WebP e áudio para Opus. O projeto usa Next.js, TypeScript, shadcn/ui, Supabase Auth, PostgreSQL, Supabase Storage, Sharp e FFmpeg.
+Hub comunitário para publicar figurinhas com som. O servidor converte imagens comuns para WebP e áudio para Opus. O projeto usa Next.js, TypeScript, shadcn/ui, Supabase, Cloudflare Turnstile, Vercel Web Analytics, Sharp e FFmpeg.
 
 ## Requisitos
 
@@ -262,6 +262,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 - os buckets são privados e a API entrega URLs assinadas por uma hora;
 - o painel e as APIs administrativas exigem MFA TOTP com `aal2`;
 - a CSP usa nonce por requisição e não permite `unsafe-inline` em produção;
+- Vercel Web Analytics coleta métricas agregadas sem eventos personalizados com dados da conta;
 - o FFmpeg executa sem shell, com uma conversão por instância, timeout e limites de pixels, quadros, duração e tamanho;
 - a saída convertida passa por validação binária antes do Storage;
 - login, recuperação, publicação e mutações usam rate limit persistente;
