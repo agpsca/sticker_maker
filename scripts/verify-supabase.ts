@@ -33,6 +33,7 @@ async function main() {
     'sticker_reports',
     'moderation_jobs',
     'moderation_results',
+    'moderation_usage_monthly',
     'sticker_activity_logs',
   ] as const;
   for (const table of tables) {
@@ -89,6 +90,7 @@ async function main() {
     'sticker_reports',
     'moderation_jobs',
     'moderation_results',
+    'moderation_usage_monthly',
     'sticker_activity_logs',
   ]) {
     const { error } = await publicClient.from(protectedTable).select('*').limit(1);
@@ -113,6 +115,7 @@ async function main() {
     '/rpc/create_sticker_report',
     '/rpc/claim_moderation_jobs',
     '/rpc/complete_moderation_job',
+    '/rpc/consume_moderation_monthly_quota',
     '/rpc/cleanup_expired_sticker_activity_logs',
   ];
   for (const rpc of moderationRpcs) {

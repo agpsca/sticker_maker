@@ -5,6 +5,7 @@ import {
   mapSafeSearchAnnotation,
   moderateImageWithGoogleVision,
   ModerationProviderUnavailableError,
+  ModerationQuotaExceededError,
   providerUnavailableOutcome,
 } from '../lib/server/content-moderation.ts';
 import { isCronAuthorized } from '../app/api/cron/moderation/route.ts';
@@ -68,6 +69,29 @@ test('Google SafeSearch usa tentativas limitadas e falha de forma fechada', asyn
       ModerationProviderUnavailableError,
     );
     assert.equal(attempts, 3);
+  } finally {
+    if (previous === undefined) delete process.env.GOOGLE_CLOUD_VISION_API_KEY;
+    else process.env.GOOGLE_CLOUD_VISION_API_KEY = previous;
+  }
+});
+
+test('não chama o Google quando a quota mensal termina', async () => {
+  const previous = process.env.GOOGLE_CLOUD_VISION_API_KEY;
+  process.env.GOOGLE_CLOUD_VISION_API_KEY = 'test-key';
+  let fetched = false;
+  try {
+    await assert.rejects(
+      moderateImageWithGoogleVision(
+        new Uint8Array([1, 2, 3]),
+        async () => {
+          fetched = true;
+          return new Response('{}', { status: 200 });
+        },
+        async () => false,
+      ),
+      ModerationQuotaExceededError,
+    );
+    assert.equal(fetched, false);
   } finally {
     if (previous === undefined) delete process.env.GOOGLE_CLOUD_VISION_API_KEY;
     else process.env.GOOGLE_CLOUD_VISION_API_KEY = previous;

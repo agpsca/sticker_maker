@@ -1,6 +1,7 @@
 import {
   animatedStickerOutcome,
   moderateImageWithGoogleVision,
+  ModerationQuotaExceededError,
   providerUnavailableOutcome,
   type ModerationOutcome,
 } from '@/lib/server/content-moderation';
@@ -8,6 +9,30 @@ import { getSupabaseAdmin } from '@/lib/server/supabase';
 
 const CLAIM_LEASE_SECONDS = 60;
 const MAX_BATCH_SIZE = 5;
+const DEFAULT_MONTHLY_UNIT_LIMIT = 900;
+
+interface ModerationQuotaResult {
+  allowed: boolean;
+}
+
+function monthlyUnitLimit(): number {
+  const configured = Number(process.env.MODERATION_MONTHLY_UNIT_LIMIT || DEFAULT_MONTHLY_UNIT_LIMIT);
+  return Number.isInteger(configured) && configured >= 1 && configured <= 1000
+    ? configured
+    : DEFAULT_MONTHLY_UNIT_LIMIT;
+}
+
+async function reserveModerationUnit(): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().rpc('consume_moderation_monthly_quota', {
+    p_limit: monthlyUnitLimit(),
+  });
+  if (error) {
+    console.error(JSON.stringify({ event: 'moderation_quota_reservation_failed', code: error.code || 'DATABASE_ERROR' }));
+    return false;
+  }
+  const result = (Array.isArray(data) ? data[0] : data) as ModerationQuotaResult | null;
+  return result?.allowed === true;
+}
 
 interface ClaimedModerationJob {
   jobId: string;
@@ -88,8 +113,21 @@ async function outcomeForJob(job: ClaimedModerationJob): Promise<ModerationOutco
   }
 
   try {
-    return await moderateImageWithGoogleVision(new Uint8Array(await data.arrayBuffer()));
-  } catch {
+    return await moderateImageWithGoogleVision(
+      new Uint8Array(await data.arrayBuffer()),
+      fetch,
+      reserveModerationUnit,
+    );
+  } catch (error) {
+    if (error instanceof ModerationQuotaExceededError) {
+      return {
+        provider: 'internal',
+        model: 'monthly-quota-v1',
+        categoryScores: {},
+        decision: 'manual_review',
+        reasonCode: 'monthly_quota_exhausted',
+      };
+    }
     return providerUnavailableOutcome();
   }
 }

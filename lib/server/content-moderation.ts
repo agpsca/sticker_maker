@@ -45,6 +45,13 @@ const GOOGLE_ENDPOINT = 'https://vision.googleapis.com/v1/images:annotate';
 const REQUEST_TIMEOUT_MS = 4_000;
 const MAX_ATTEMPTS = 3;
 
+export class ModerationQuotaExceededError extends Error {
+  constructor() {
+    super('The monthly moderation quota is exhausted.');
+    this.name = 'ModerationQuotaExceededError';
+  }
+}
+
 export class ModerationProviderUnavailableError extends Error {
   constructor() {
     super('The moderation provider is unavailable.');
@@ -155,6 +162,7 @@ async function wait(milliseconds: number): Promise<void> {
 export async function moderateImageWithGoogleVision(
   image: Uint8Array,
   fetchImplementation: typeof fetch = fetch,
+  reserveUnit: () => Promise<boolean> = async () => true,
 ): Promise<ModerationOutcome> {
   const key = apiKey();
   const body = JSON.stringify({
@@ -165,6 +173,7 @@ export async function moderateImageWithGoogleVision(
   });
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    if (!await reserveUnit()) throw new ModerationQuotaExceededError();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
