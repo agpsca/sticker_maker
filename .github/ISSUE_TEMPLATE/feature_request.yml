@@ -1,0 +1,22 @@
+name: Sugerir uma melhoria
+description: Proponha uma mudança para o hub comunitário.
+title: "[Melhoria] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual problema precisa ser resolvido?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Mudança proposta
+      description: Explique o comportamento desejado e quem se beneficia dele.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas

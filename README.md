@@ -1,5 +1,7 @@
 # Sticker Maker
 
+[Aplicativo em produção](https://stickermaker.agpsca.com) · [Licença MIT](LICENSE) · [Como contribuir](CONTRIBUTING.md)
+
 Hub comunitário para publicar figurinhas com som. O servidor converte imagens comuns para WebP e áudio para Opus. O projeto usa Next.js, TypeScript, shadcn/ui, Supabase Auth, PostgreSQL, Supabase Storage, Sharp e FFmpeg.
 
 ## Requisitos
@@ -11,8 +13,9 @@ Hub comunitário para publicar figurinhas com som. O servidor converte imagens c
 ## Instalação
 
 ```bash
-cd /home/agpsca/projects/sticker_maker
-./scripts/install.sh
+git clone https://github.com/agpsca/sticker_maker.git
+cd sticker_maker
+pnpm setup
 ```
 
 O script confere Node.js e pnpm, instala as dependências e cria um `.env` quando necessário.
@@ -264,11 +267,16 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 - login, recuperação, publicação e mutações usam rate limit persistente;
 - mutações exigem um cabeçalho `Origin` válido;
 - `.env` está no `.gitignore`;
+- não existe conta administrativa padrão; cada instalação concede o papel manualmente em `user_roles`;
 - ações administrativas exigem registro em `user_roles`.
 
 ## Licenças de mídia
 
 A conversão de áudio usa `ffmpeg-static@5.3.0`, distribuído sob GPL-3.0-or-later. O pacote inclui os arquivos `ffmpeg.LICENSE` e `ffmpeg.README`. Consulte `THIRD_PARTY_NOTICES.md` para o código-fonte e os avisos correspondentes.
+
+## Licença
+
+O código do Sticker Maker é distribuído sob a [licença MIT](LICENSE). Dependências e binários de terceiros mantêm suas próprias licenças, descritas em `THIRD_PARTY_NOTICES.md`.
 
 ## Limites atuais
 

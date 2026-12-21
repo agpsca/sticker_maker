@@ -4,7 +4,16 @@
   "private": true,
   "packageManager": "pnpm@12.6.0",
   "type": "module",
-  "description": "Hub local de criação e galeria de figurinhas em Next.js e TypeScript",
+  "description": "Hub comunitário para criar, publicar e moderar figurinhas com som",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agpsca/sticker_maker.git"
+  },
+  "homepage": "https://stickermaker.agpsca.com",
+  "bugs": {
+    "url": "https://github.com/agpsca/sticker_maker/issues"
+  },
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 4173",
     "dev:network": "next dev --hostname 0.0.0.0 --port 4173",

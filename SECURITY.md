@@ -2,7 +2,7 @@
 
 ## Relato de vulnerabilidades
 
-Não publique credenciais, dados pessoais ou detalhes exploráveis em uma issue pública. Envie o relato de forma privada ao proprietário do repositório, com a rota afetada, impacto e passos mínimos para reprodução.
+Não publique credenciais, dados pessoais ou detalhes exploráveis em uma issue pública. Use o formulário privado em [GitHub Security Advisories](https://github.com/agpsca/sticker_maker/security/advisories/new), com a rota afetada, impacto e passos mínimos para reprodução.
 
 ## Controles de produção
 
