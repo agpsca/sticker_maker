@@ -20,8 +20,9 @@ async function main() {
     headers: { apikey: publishableKey },
   });
   if (!settingsResponse.ok) throw new Error(`Supabase Auth indisponível (${settingsResponse.status}).`);
-  const settings = await settingsResponse.json() as { external?: { email?: boolean }; disable_signup?: boolean };
+  const settings = await settingsResponse.json() as { external?: { email?: boolean }; disable_signup?: boolean; mailer_autoconfirm?: boolean };
   if (!settings.external?.email) throw new Error('O provedor de e-mail do Supabase Auth está desativado.');
+  if (settings.mailer_autoconfirm) throw new Error('A confirmação de e-mail está desativada no Supabase Auth.');
 
   const tables = ['stickers', 'profiles', 'user_roles'] as const;
   for (const table of tables) {
@@ -77,6 +78,12 @@ async function main() {
     throw new Error('A função consume_rate_limit não existe. Execute supabase/rate_limits.sql antes do deploy.');
   }
   console.log('✓ Rate limit persistente: instalado');
+  if (!schema.paths?.['/rpc/signup_profile_trigger_installed']) {
+    throw new Error('O trigger de cadastro não existe. Execute supabase/signup.sql antes de habilitar cadastros.');
+  }
+  const { data: signupTrigger, error: signupTriggerError } = await supabase.rpc('signup_profile_trigger_installed');
+  if (signupTriggerError || signupTrigger !== true) throw new Error('O trigger de perfil do cadastro não está ativo.');
+  console.log('✓ Cadastro: perfil automático instalado');
   console.log('Supabase e autenticação verificados sem alterar dados.');
 }
 

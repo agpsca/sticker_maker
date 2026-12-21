@@ -22,6 +22,7 @@ O script confere Node.js e pnpm, instala as dependências e cria um `.env` quand
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your-key
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=your-cloudflare-turnstile-sitekey
 
 SUPABASE_SECRET_KEY=sb_secret_your-key
 SUPABASE_IMAGE_BUCKET=sticker-images
@@ -34,7 +35,7 @@ OWNER_HASH_SECRET=64-character-random-hex-secret
 
 ## Preparar a autenticação
 
-Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql` e `supabase/storage.sql` no SQL Editor, nessa ordem. As migrações:
+Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql`, `supabase/storage.sql` e `supabase/signup.sql` no SQL Editor, nessa ordem. As migrações:
 
 - adicionam `user_id` à tabela `stickers`;
 - criam o índice de propriedade;
@@ -42,14 +43,21 @@ Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql`
 - instalam a função atômica `consume_rate_limit`;
 - restringem a leitura direta a figurinhas aprovadas;
 - tornam os buckets privados e limitam MIME e tamanho;
+- criam o perfil na mesma transação que registra o usuário;
 - restringem o acesso direto a papéis, perfis e contadores de requisição.
 
 No painel do Supabase:
 
 1. acesse **Authentication → Providers → Email**;
-2. desative novos cadastros públicos;
-3. acesse **Authentication → Users**;
-4. crie manualmente cada usuário com e-mail e senha.
+2. habilite novos cadastros por e-mail;
+3. mantenha a confirmação de e-mail obrigatória;
+4. mantenha **Secure email change** habilitado;
+5. acesse **Authentication → Bot and Abuse Protection**;
+6. selecione Cloudflare Turnstile, informe a Secret key e habilite CAPTCHA.
+
+A Sitekey do Turnstile é pública e pode ser substituída por `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. A Secret key fica somente no Supabase e nunca entra no `.env` do aplicativo.
+
+O cadastro em `/register` grava `username` nos metadados do Auth. O trigger de `supabase/signup.sql` valida esse nome e cria `profiles` na mesma transação. O nome deve ter de 3 a 20 caracteres e aceitar somente letras minúsculas, números e `_`. Depois da confirmação do e-mail, o usuário pode editar o nome em `/profile`.
 
 Para transformar um usuário em administrador:
 
@@ -61,28 +69,7 @@ where email = 'admin@example.com'
 on conflict (user_id, role) do nothing;
 ```
 
-Para atribuir o nome público obrigatório da conta:
-
-```sql
-insert into public.profiles (user_id, username)
-select id, 'username'
-from auth.users
-where email = 'user@example.com'
-on conflict (user_id) do update
-set username = excluded.username, updated_at = now();
-```
-
-O nome deve ter de 3 a 20 caracteres e aceitar somente letras minúsculas, números e `_`. Depois da criação inicial, cada usuário pode editar o próprio nome em `/profile`. A API obtém o UUID da sessão e nunca aceita `user_id` enviado pelo navegador.
-
-Para permitir que a API de perfil crie ou atualize o nome, execute também:
-
-```sql
-grant insert, update
-  on table public.profiles
-  to service_role;
-```
-
-Não existe página nem endpoint de cadastro no aplicativo.
+A API obtém o UUID da sessão e nunca aceita `user_id` enviado pelo navegador. Contas criadas manualmente pelo painel precisam incluir um `username` válido nos metadados para que o trigger aceite a criação.
 
 ## Executar
 
@@ -111,6 +98,7 @@ Cadastre no projeto Vercel as mesmas variáveis de `.env`:
 ```text
 NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+NEXT_PUBLIC_TURNSTILE_SITE_KEY
 SUPABASE_SECRET_KEY
 SUPABASE_IMAGE_BUCKET
 SUPABASE_SOUND_BUCKET
@@ -200,20 +188,23 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 
 | Caminho | Responsabilidade |
 | --- | --- |
-| `app/login/page.tsx` | Página de login, sem cadastro. |
+| `app/login/page.tsx` | Página de login. |
+| `app/register/page.tsx` | Cadastro público com confirmação de e-mail e Turnstile. |
 | `app/forgot-password/page.tsx` | Solicitação de link de recuperação. |
 | `app/reset-password/page.tsx` | Definição de uma nova senha após o callback. |
 | `app/mfa/page.tsx` | Cadastro e confirmação do segundo fator TOTP. |
 | `app/auth/callback/route.ts` | Troca o código de recuperação por uma sessão. |
 | `app/profile/page.tsx` | Página protegida para editar username e solicitar troca de e-mail. |
 | `app/admin/page.tsx` | Painel protegido de moderação. |
-| `app/api/auth/` | Login, recuperação e redefinição de senha com rate limit. |
+| `app/api/auth/` | Cadastro, login, recuperação e redefinição com rate limit e CAPTCHA. |
 | `app/api/stickers/route.ts` | Consulta da galeria. |
 | `app/api/stickers/create/route.ts` | Conversão e publicação autenticada. |
 | `app/api/stickers/[id]/route.ts` | Exclusão pelo proprietário ou administrador. |
 | `app/api/profile/route.ts` | Atualização autenticada do username. |
 | `app/api/admin/stickers/` | Fila e ações administrativas. |
 | `components/login-form.tsx` | Login por e-mail e senha. |
+| `components/register-form.tsx` | Cadastro com username, confirmação e aceite legal. |
+| `components/turnstile-field.tsx` | Widget anti-bot compartilhado pelas telas de Auth. |
 | `components/profile-form.tsx` | Edição do username e solicitação de troca de e-mail. |
 | `components/admin-panel.tsx` | Aprovação, rejeição e exclusão. |
 | `components/gallery.tsx` | Galeria e reprodução do som. |
@@ -233,10 +224,12 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `supabase/profiles.sql` | Migração para nomes públicos vinculados às contas. |
 | `supabase/rate_limits.sql` | Tabela e função atômica de rate limiting. |
 | `supabase/storage.sql` | RLS estrita, buckets privados e limites de mídia. |
+| `supabase/signup.sql` | Trigger transacional para criar o perfil no cadastro. |
 
 ## Segurança
 
-- não existe cadastro público;
+- cadastro, login e recuperação usam Cloudflare Turnstile;
+- novos usuários precisam confirmar o e-mail antes de entrar;
 - sessões são gerenciadas pelo `@supabase/ssr` em cookies;
 - usuário e permissões são verificados no servidor;
 - o `user_id` e o nome público vêm da sessão e do perfil no servidor, nunca do formulário;
@@ -258,4 +251,4 @@ A conversão de áudio usa `ffmpeg-static@5.3.0`, distribuído sob GPL-3.0-or-la
 
 ## Limites atuais
 
-O hub não possui cadastro público nem aplicativo móvel para criar pacotes ou publicar diretamente no WhatsApp. A conversão ocorre durante a requisição e aceita até 4 MB somando imagem e áudio; arquivos maiores exigiriam upload direto e processamento assíncrono.
+O hub ainda não possui aplicativo móvel para criar pacotes ou publicar diretamente no WhatsApp. A conversão ocorre durante a requisição e aceita até 4 MB somando imagem e áudio; arquivos maiores exigiriam upload direto e processamento assíncrono.

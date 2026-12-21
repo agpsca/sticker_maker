@@ -8,27 +8,36 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TurnstileField, turnstileConfigured } from '@/components/turnstile-field';
 import { apiRequest } from '@/lib/client/api';
 
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaKey, setCaptchaKey] = useState(0);
   const [error, setError] = useState('');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (turnstileConfigured && !captchaToken) {
+      setError('Conclua a verificação anti-bot.');
+      return;
+    }
     setSending(true);
     setError('');
     try {
       await apiRequest<{ ok: true }>('/auth/recover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, captchaToken }),
       });
       setSent(true);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Não foi possível enviar o e-mail.');
+      setCaptchaToken('');
+      setCaptchaKey((current) => current + 1);
     } finally {
       setSending(false);
     }
@@ -48,8 +57,9 @@ export function ForgotPasswordForm() {
               <Label htmlFor="recovery-email">E-mail</Label>
               <Input id="recovery-email" type="email" autoComplete="email" required value={email} disabled={sending} onChange={(event) => setEmail(event.target.value)} />
             </div>
+            <TurnstileField key={captchaKey} action="recovery" onTokenChange={setCaptchaToken} />
             {error && <Alert variant="destructive"><TriangleAlert /><AlertTitle>O e-mail não foi enviado</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
-            <Button className="w-full" type="submit" size="lg" disabled={sending}>
+            <Button className="w-full" type="submit" size="lg" disabled={sending || (turnstileConfigured && !captchaToken)}>
               {sending ? <><LoaderCircle className="animate-spin" />Enviando…</> : <><Send data-icon="inline-start" />Enviar link</>}
             </Button>
           </form>

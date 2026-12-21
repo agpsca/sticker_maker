@@ -10,3 +10,11 @@ O aplicativo usa o executável fornecido por [`ffmpeg-static`](https://github.co
 - Código-fonte do FFmpeg: <https://ffmpeg.org/download.html#get-sources>.
 
 O executável e os textos de licença entram somente no bundle da rota `POST /api/stickers/create`.
+
+## @marsidev/react-turnstile 1.7.0
+
+As telas de autenticação usam [`@marsidev/react-turnstile`](https://github.com/marsidev/react-turnstile) para carregar o widget Cloudflare Turnstile.
+
+- Licença: MIT.
+- Texto da licença instalado: `node_modules/@marsidev/react-turnstile/LICENSE`.
+- Código-fonte: <https://github.com/marsidev/react-turnstile>.

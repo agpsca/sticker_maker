@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Cookie, Database, Trash2, WandSparkles } from 'lucide-react';
+import { Cookie, Database, ShieldCheck, Trash2, WandSparkles } from 'lucide-react';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export const metadata: Metadata = { title: 'Privacidade' };
@@ -19,6 +19,11 @@ const topics = [
     icon: WandSparkles,
     title: 'Conversão dos arquivos',
     text: 'A imagem e o áudio de origem são processados durante o envio. Somente os arquivos WebP e Opus resultantes são armazenados.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Proteção contra abuso',
+    text: 'Cloudflare Turnstile verifica cadastro, login e recuperação de senha para reduzir ações automatizadas.',
   },
   {
     icon: Trash2,

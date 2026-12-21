@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { GET as listPendingStickers } from '../app/api/admin/stickers/route.ts';
 import { PATCH as updateProfile } from '../app/api/profile/route.ts';
 import { DELETE as deleteSticker } from '../app/api/stickers/[id]/route.ts';
+import { POST as registerUser } from '../app/api/auth/register/route.ts';
 import { POST as createSticker } from '../app/api/stickers/create/route.ts';
 
 async function withoutSupabasePublicConfig<T>(callback: () => Promise<T>): Promise<T> {
@@ -20,6 +21,24 @@ async function withoutSupabasePublicConfig<T>(callback: () => Promise<T>): Promi
     else process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = key;
   }
 }
+
+test('exige Turnstile no cadastro', async () => {
+  const request = new NextRequest('http://localhost/api/auth/register', {
+    method: 'POST',
+    headers: { host: 'localhost', origin: 'http://localhost', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'novo_usuario',
+      email: 'novo@example.com',
+      password: 'uma-senha-segura',
+    }),
+  });
+  const response = await registerUser(request);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    erro: 'Conclua a verificação anti-bot.',
+    codigo: 'CAPTCHA_REQUIRED',
+  });
+});
 
 test('nega a fila de moderação sem autenticação', async () => {
   const response = await withoutSupabasePublicConfig(() => listPendingStickers());
