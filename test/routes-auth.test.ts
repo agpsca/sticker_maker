@@ -6,6 +6,7 @@ import { PATCH as updateProfile } from '../app/api/profile/route.ts';
 import { DELETE as deleteSticker } from '../app/api/stickers/[id]/route.ts';
 import { GET as confirmEmail } from '../app/auth/confirm/route.ts';
 import { POST as registerUser } from '../app/api/auth/register/route.ts';
+import { POST as resendConfirmation } from '../app/api/auth/resend-confirmation/route.ts';
 import { POST as createSticker } from '../app/api/stickers/create/route.ts';
 
 async function withoutSupabasePublicConfig<T>(callback: () => Promise<T>): Promise<T> {
@@ -35,6 +36,20 @@ test('exige Turnstile no cadastro', async () => {
     }),
   });
   const response = await registerUser(request);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    erro: 'Conclua a verificação anti-bot.',
+    codigo: 'CAPTCHA_REQUIRED',
+  });
+});
+
+test('exige Turnstile no reenvio da confirmação', async () => {
+  const request = new NextRequest('http://localhost/api/auth/resend-confirmation', {
+    method: 'POST',
+    headers: { host: 'localhost', origin: 'http://localhost', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'novo@example.com' }),
+  });
+  const response = await resendConfirmation(request);
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), {
     erro: 'Conclua a verificação anti-bot.',

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
-import { CheckCircle2, LoaderCircle, TriangleAlert, UserPlus } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { CheckCircle2, LoaderCircle, RefreshCw, TriangleAlert, UserPlus } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +11,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TurnstileField, turnstileConfigured } from '@/components/turnstile-field';
 import { apiRequest } from '@/lib/client/api';
+
+function countdownLabel(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const remainder = String(seconds % 60).padStart(2, '0');
+  return `${minutes}:${remainder}`;
+}
 
 export function RegisterForm() {
   const [username, setUsername] = useState('');
@@ -21,8 +27,18 @@ export function RegisterForm() {
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaKey, setCaptchaKey] = useState(0);
   const [sending, setSending] = useState(false);
+  const [resending, setResending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [resendMessage, setResendMessage] = useState('');
+  const [resendError, setResendError] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!sent || cooldown <= 0) return;
+    const timer = window.setInterval(() => setCooldown((current) => Math.max(0, current - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [sent, cooldown]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,12 +55,37 @@ export function RegisterForm() {
         body: JSON.stringify({ username, email, password, captchaToken, acceptedTerms: accepted }),
       });
       setSent(true);
+      setCaptchaToken('');
+      setCaptchaKey((current) => current + 1);
+      setCooldown(60);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Não foi possível criar a conta.');
       setCaptchaToken('');
       setCaptchaKey((current) => current + 1);
     } finally {
       setSending(false);
+    }
+  }
+
+  async function resendConfirmation() {
+    if (cooldown > 0 || !captchaToken) return;
+    setResending(true);
+    setResendError('');
+    setResendMessage('');
+    try {
+      const result = await apiRequest<{ ok: true; cooldownSeconds: number }>('/auth/resend-confirmation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, captchaToken }),
+      });
+      setCooldown(result.cooldownSeconds);
+      setResendMessage('Se a conta ainda aguarda confirmação, um novo e-mail será enviado.');
+    } catch (failure) {
+      setResendError(failure instanceof Error ? failure.message : 'Não foi possível reenviar o e-mail.');
+    } finally {
+      setCaptchaToken('');
+      setCaptchaKey((current) => current + 1);
+      setResending(false);
     }
   }
 
@@ -73,7 +114,18 @@ export function RegisterForm() {
             </Button>
           </form>
         ) : (
-          <Alert><CheckCircle2 className="text-primary" /><AlertTitle>Confirme seu e-mail</AlertTitle><AlertDescription>Se o endereço puder ser cadastrado, você receberá uma mensagem com o link de confirmação.</AlertDescription></Alert>
+          <div className="space-y-5">
+            <Alert><CheckCircle2 className="text-primary" /><AlertTitle>Confirme seu e-mail</AlertTitle><AlertDescription>Se o endereço puder ser cadastrado, você receberá uma mensagem com o link de confirmação.</AlertDescription></Alert>
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">O e-mail não chegou? Aguarde o contador e faça outra verificação anti-bot antes de reenviar.</p>
+              <TurnstileField key={captchaKey} action="resend" onTokenChange={setCaptchaToken} />
+              {resendMessage && <Alert><CheckCircle2 className="text-primary" /><AlertTitle>Solicitação recebida</AlertTitle><AlertDescription>{resendMessage}</AlertDescription></Alert>}
+              {resendError && <Alert variant="destructive"><TriangleAlert /><AlertTitle>O e-mail não foi reenviado</AlertTitle><AlertDescription>{resendError}</AlertDescription></Alert>}
+              <Button className="w-full" type="button" variant="outline" disabled={resending || cooldown > 0 || !captchaToken} onClick={() => void resendConfirmation()}>
+                {resending ? <><LoaderCircle className="animate-spin" />Reenviando…</> : cooldown > 0 ? <><RefreshCw />Reenviar em {countdownLabel(cooldown)}</> : <><RefreshCw />Reenviar confirmação</>}
+              </Button>
+            </div>
+          </div>
         )}
         <Button asChild className="w-full" variant="ghost"><Link href="/login">Já tenho uma conta</Link></Button>
       </CardContent>

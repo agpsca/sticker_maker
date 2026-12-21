@@ -214,7 +214,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `app/auth/confirm/route.ts` | Valida tokens de e-mail sem depender do navegador original. |
 | `app/profile/page.tsx` | Página protegida para editar username e solicitar troca de e-mail. |
 | `app/admin/page.tsx` | Painel protegido de moderação. |
-| `app/api/auth/` | Cadastro, login, recuperação e redefinição com rate limit e CAPTCHA. |
+| `app/api/auth/` | Cadastro, reenvio, login, recuperação e redefinição com rate limit e CAPTCHA. |
 | `app/api/stickers/route.ts` | Consulta da galeria. |
 | `app/api/stickers/create/route.ts` | Conversão e publicação autenticada. |
 | `app/api/stickers/[id]/route.ts` | Exclusão pelo proprietário ou administrador. |
@@ -250,6 +250,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 - cadastro, login e recuperação usam Cloudflare Turnstile;
 - senhas novas exigem pelo menos 12 caracteres e seguem os requisitos definidos no Supabase;
 - novos usuários precisam confirmar o e-mail antes de entrar;
+- a tela de cadastro permite reenviar a confirmação após 60 segundos, com novo Turnstile e limites por IP e conta;
 - sessões são gerenciadas pelo `@supabase/ssr` em cookies;
 - usuário e permissões são verificados no servidor;
 - o `user_id` e o nome público vêm da sessão e do perfil no servidor, nunca do formulário;

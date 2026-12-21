@@ -6,7 +6,7 @@ import { ShieldCheck } from 'lucide-react';
 import { TURNSTILE_SITE_KEY } from '@/lib/turnstile';
 
 interface TurnstileFieldProps {
-  action: 'login' | 'register' | 'recovery';
+  action: 'login' | 'register' | 'recovery' | 'resend';
   onTokenChange: (token: string) => void;
 }
 
