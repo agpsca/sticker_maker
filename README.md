@@ -1,6 +1,6 @@
 # Sticker Maker
 
-[Aplicativo em produção](https://stickermaker.agpsca.com) · [Licença MIT](LICENSE) · [Como contribuir](CONTRIBUTING.md)
+[Aplicativo em produção](https://stickermaker.agpsca.com) · [Roadmap](ROADMAP.md) · [Licença MIT](LICENSE) · [Como contribuir](CONTRIBUTING.md)
 
 Hub comunitário para publicar figurinhas com som. O servidor converte imagens comuns para WebP e áudio para Opus. O projeto usa Next.js, TypeScript, shadcn/ui, Supabase, Cloudflare Turnstile, Vercel Web Analytics, Sharp e FFmpeg.
 
