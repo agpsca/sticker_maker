@@ -263,11 +263,11 @@ begin
   end if;
 
   for exhausted_record in
-    select id, sticker_id
-    from public.moderation_jobs
-    where status = 'processing'
-      and claimed_at < v_now - make_interval(secs => p_lease_seconds)
-      and attempt_count >= max_attempts
+    select jobs.id, jobs.sticker_id
+    from public.moderation_jobs as jobs
+    where jobs.status = 'processing'
+      and jobs.claimed_at < v_now - make_interval(secs => p_lease_seconds)
+      and jobs.attempt_count >= jobs.max_attempts
     for update skip locked
   loop
     insert into public.moderation_results (
@@ -302,15 +302,15 @@ begin
     where id = exhausted_record.sticker_id;
   end loop;
 
-  update public.moderation_jobs
+  update public.moderation_jobs as jobs
   set status = 'queued',
       available_at = v_now,
       claimed_at = null,
       last_error_code = 'lease_expired',
       updated_at = v_now
-  where status = 'processing'
-    and claimed_at < v_now - make_interval(secs => p_lease_seconds)
-    and attempt_count < max_attempts;
+  where jobs.status = 'processing'
+    and jobs.claimed_at < v_now - make_interval(secs => p_lease_seconds)
+    and jobs.attempt_count < jobs.max_attempts;
 
   return query
   with candidates as (
