@@ -1,6 +1,14 @@
 name: Moderation Worker
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/moderation.yml'
+      - 'app/api/cron/moderation/**'
+      - 'lib/server/content-moderation.ts'
+      - 'lib/server/moderation-jobs.ts'
+      - 'supabase/moderation.sql'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
