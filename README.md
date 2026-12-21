@@ -31,8 +31,9 @@ SUPABASE_SECRET_KEY=sb_secret_your-key
 SUPABASE_IMAGE_BUCKET=sticker-images
 SUPABASE_SOUND_BUCKET=sticker-sounds
 
-GOOGLE_CLOUD_VISION_API_KEY=restricted-google-vision-key
-MODERATION_MONTHLY_UNIT_LIMIT=900
+CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
+CLOUDFLARE_AI_API_TOKEN=your-workers-ai-api-token
+MODERATION_MONTHLY_REQUEST_LIMIT=900
 CRON_SECRET=long-random-secret-shared-with-github-actions
 
 OWNER_HASH_SECRET=64-character-random-hex-secret
@@ -81,17 +82,18 @@ A API obtém o UUID da sessão e nunca aceita `user_id` enviado pelo navegador. 
 
 ## Moderação automática
 
-A análise NSFW usa Google Cloud Vision SafeSearch. As primeiras 1.000 unidades mensais são gratuitas segundo a [tabela oficial](https://cloud.google.com/vision/pricing); cada imagem analisada consome uma unidade da funcionalidade.
+A análise NSFW usa o modelo multimodal [Cloudflare Clef 2](https://developers.cloudflare.com/workers-ai/models/clef-2/), que aceita imagens embutidas, retorna probabilidades e declara retenção zero dos dados enviados. A franquia gratuita do Workers AI é medida em Neurons e está sujeita aos [limites atuais da Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing).
 
-1. habilite **Cloud Vision API** no projeto Google Cloud;
-2. crie uma API key restrita somente à Cloud Vision API;
-3. configure `GOOGLE_CLOUD_VISION_API_KEY`, `MODERATION_MONTHLY_UNIT_LIMIT=900` e `CRON_SECRET` no Vercel;
-4. adicione o mesmo `CRON_SECRET` em **GitHub → Settings → Secrets and variables → Actions**;
-5. o workflow `.github/workflows/moderation.yml` processará até cinco tarefas a cada cinco minutos.
+1. no painel Cloudflare, abra **AI → Workers AI → Use REST API**;
+2. copie o Account ID;
+3. crie um API Token com permissões **Workers AI Read** e **Workers AI Edit**;
+4. configure `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_API_TOKEN`, `MODERATION_MONTHLY_REQUEST_LIMIT=900` e `CRON_SECRET` no Vercel;
+5. adicione o mesmo `CRON_SECRET` em **GitHub → Settings → Secrets and variables → Actions**;
+6. o workflow `.github/workflows/moderation.yml` processará até cinco tarefas a cada cinco minutos.
 
-Imagens estáticas claras são aprovadas ou bloqueadas automaticamente. Resultados NSFW incertos, animações e falhas do provedor seguem para revisão manual. Categorias não relacionadas a NSFW são registradas, mas não alteram a decisão. A IA recebe apenas os bytes da imagem privada; URLs assinadas, áudio e dados da conta não são enviados.
+Imagens estáticas claras são aprovadas ou bloqueadas automaticamente. Resultados NSFW incertos, animações e falhas do provedor seguem para revisão manual. A IA recebe apenas os bytes WebP da imagem privada; URLs assinadas, áudio e dados da conta não são enviados.
 
-O contador mensal reserva uma unidade antes de cada chamada, inclusive tentativas repetidas. Ao chegar a 900 unidades, novas imagens seguem para `manual_review` sem chamar o Google. A margem de 100 unidades cobre testes e divergências de contabilização. Configure também quotas e alertas de orçamento no Google Cloud.
+O contador mensal reserva uma chamada antes de cada tentativa. Ao chegar a 900 chamadas, novas imagens seguem para `manual_review` sem chamar a Cloudflare. Esse limite é uma política adicional do projeto; o consumo faturável da Cloudflare continua sendo medido em Neurons.
 
 ## E-mail de produção
 
@@ -128,8 +130,9 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY
 SUPABASE_SECRET_KEY
 SUPABASE_IMAGE_BUCKET
 SUPABASE_SOUND_BUCKET
-GOOGLE_CLOUD_VISION_API_KEY
-MODERATION_MONTHLY_UNIT_LIMIT
+CLOUDFLARE_ACCOUNT_ID
+CLOUDFLARE_AI_API_TOKEN
+MODERATION_MONTHLY_REQUEST_LIMIT
 CRON_SECRET
 OWNER_HASH_SECRET
 ```

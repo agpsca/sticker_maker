@@ -84,12 +84,12 @@ create index if not exists moderation_results_sticker_idx
 
 create table if not exists public.moderation_usage_monthly (
   period_start date primary key,
-  used_units integer not null default 0,
+  used_requests integer not null default 0,
   updated_at timestamptz not null default clock_timestamp(),
   constraint moderation_usage_monthly_period_check
     check (period_start = date_trunc('month', period_start)::date),
-  constraint moderation_usage_monthly_units_check
-    check (used_units >= 0)
+  constraint moderation_usage_monthly_requests_check
+    check (used_requests >= 0)
 );
 
 create table if not exists public.sticker_activity_logs (
@@ -432,7 +432,7 @@ end;
 $$;
 
 create or replace function public.consume_moderation_monthly_quota(p_limit integer default 900)
-returns table (allowed boolean, used_units integer, remaining_units integer, period_start date)
+returns table (allowed boolean, used_requests integer, remaining_requests integer, period_start date)
 language plpgsql
 security definer
 set search_path = ''
@@ -445,23 +445,23 @@ begin
     raise exception 'invalid moderation monthly quota';
   end if;
 
-  insert into public.moderation_usage_monthly (period_start, used_units)
+  insert into public.moderation_usage_monthly (period_start, used_requests)
   values (v_period, 0)
   on conflict (period_start) do nothing;
 
   update public.moderation_usage_monthly as usage
-  set used_units = usage.used_units + 1,
+  set used_requests = usage.used_requests + 1,
       updated_at = clock_timestamp()
   where usage.period_start = v_period
-    and usage.used_units < p_limit
-  returning usage.used_units into v_used;
+    and usage.used_requests < p_limit
+  returning usage.used_requests into v_used;
 
   if v_used is not null then
     return query select true, v_used, p_limit - v_used, v_period;
     return;
   end if;
 
-  select usage.used_units into v_used
+  select usage.used_requests into v_used
   from public.moderation_usage_monthly as usage
   where usage.period_start = v_period;
   return query select false, coalesce(v_used, p_limit), 0, v_period;
@@ -516,7 +516,7 @@ comment on table public.moderation_jobs is
 comment on table public.moderation_results is
   'Server-only moderation decisions and category scores. Never stores media or URLs.';
 comment on table public.moderation_usage_monthly is
-  'Server-only monthly SafeSearch unit counter. The application reserves one unit before each provider request.';
+  'Server-only monthly moderation request counter. The application reserves one request before each provider call.';
 comment on table public.sticker_activity_logs is
   'Short-lived create/edit audit events without user, media, or URL data.';
 

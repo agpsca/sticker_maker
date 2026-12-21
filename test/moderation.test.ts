@@ -2,51 +2,45 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   animatedStickerOutcome,
-  mapSafeSearchAnnotation,
-  moderateImageWithGoogleVision,
+  mapClefNsfwProbability,
+  moderateImageWithCloudflare,
   ModerationProviderUnavailableError,
   ModerationQuotaExceededError,
   providerUnavailableOutcome,
 } from '../lib/server/content-moderation.ts';
 import { isCronAuthorized } from '../app/api/cron/moderation/route.ts';
 
-const unlikely = {
-  adult: 'VERY_UNLIKELY',
-  spoof: 'UNLIKELY',
-  medical: 'VERY_UNLIKELY',
-  violence: 'UNLIKELY',
-  racy: 'VERY_UNLIKELY',
-};
+async function withCloudflareConfig<T>(callback: () => Promise<T>): Promise<T> {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.CLOUDFLARE_AI_API_TOKEN;
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'account-id';
+  process.env.CLOUDFLARE_AI_API_TOKEN = 'test-token';
+  try {
+    return await callback();
+  } finally {
+    if (accountId === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = accountId;
+    if (token === undefined) delete process.env.CLOUDFLARE_AI_API_TOKEN;
+    else process.env.CLOUDFLARE_AI_API_TOKEN = token;
+  }
+}
 
-test('aprova somente anotações completas abaixo dos limites', () => {
-  const outcome = mapSafeSearchAnnotation(unlikely);
+test('aprova somente probabilidade NSFW baixa', () => {
+  const outcome = mapClefNsfwProbability(0.1);
   assert.equal(outcome.decision, 'safe');
-  assert.equal(outcome.reasonCode, 'policy_safe');
-  assert.deepEqual(outcome.categoryScores, {
-    adult: 1,
-    spoof: 2,
-    medical: 1,
-    violence: 2,
-    racy: 1,
-  });
+  assert.deepEqual(outcome.categoryScores, { nsfw_probability: 0.1 });
 });
 
-test('bloqueia somente conteúdo adulto com alta confiança', () => {
-  assert.equal(mapSafeSearchAnnotation({ ...unlikely, adult: 'LIKELY' }).decision, 'blocked');
-  assert.equal(mapSafeSearchAnnotation({ ...unlikely, adult: 'VERY_LIKELY' }).decision, 'blocked');
+test('bloqueia somente conteúdo NSFW com alta confiança', () => {
+  assert.equal(mapClefNsfwProbability(0.9).decision, 'blocked');
+  assert.equal(mapClefNsfwProbability(1).decision, 'blocked');
 });
 
-test('encaminha sinais NSFW incertos e resultados incompletos para revisão', () => {
-  assert.equal(mapSafeSearchAnnotation({ ...unlikely, adult: 'POSSIBLE' }).decision, 'manual_review');
-  assert.equal(mapSafeSearchAnnotation({ ...unlikely, racy: 'LIKELY' }).decision, 'manual_review');
-  assert.equal(mapSafeSearchAnnotation({ ...unlikely, adult: 'UNKNOWN' }).decision, 'manual_review');
-  assert.equal(mapSafeSearchAnnotation({ adult: 'VERY_UNLIKELY' }).decision, 'manual_review');
-});
-
-test('preserva escores não NSFW sem bloquear ou encaminhar para revisão', () => {
-  assert.equal(mapSafeSearchAnnotation({ ...unlikely, violence: 'VERY_LIKELY' }).decision, 'safe');
-  assert.equal(mapSafeSearchAnnotation({ ...unlikely, spoof: 'VERY_LIKELY' }).decision, 'safe');
-  assert.equal(mapSafeSearchAnnotation({ ...unlikely, medical: 'VERY_LIKELY' }).decision, 'safe');
+test('encaminha probabilidade intermediária ou inválida para revisão', () => {
+  assert.equal(mapClefNsfwProbability(0.25).decision, 'manual_review');
+  assert.equal(mapClefNsfwProbability(0.89).decision, 'manual_review');
+  assert.equal(mapClefNsfwProbability(undefined).decision, 'manual_review');
+  assert.equal(mapClefNsfwProbability(2).decision, 'manual_review');
 });
 
 test('figurinhas animadas e indisponibilidade do provedor nunca são aprovadas', () => {
@@ -56,32 +50,36 @@ test('figurinhas animadas e indisponibilidade do provedor nunca são aprovadas',
   assert.equal(providerUnavailableOutcome().reasonCode, 'provider_unavailable');
 });
 
-test('Google SafeSearch usa tentativas limitadas e falha de forma fechada', async () => {
-  const previous = process.env.GOOGLE_CLOUD_VISION_API_KEY;
-  process.env.GOOGLE_CLOUD_VISION_API_KEY = 'test-key';
-  let attempts = 0;
-  try {
+test('Cloudflare Clef usa tentativas limitadas e falha de forma fechada', async () => {
+  await withCloudflareConfig(async () => {
+    let attempts = 0;
     await assert.rejects(
-      moderateImageWithGoogleVision(new Uint8Array([1, 2, 3]), async () => {
+      moderateImageWithCloudflare(new Uint8Array([1, 2, 3]), async () => {
         attempts += 1;
         return new Response('{}', { status: 503 });
       }),
       ModerationProviderUnavailableError,
     );
     assert.equal(attempts, 3);
-  } finally {
-    if (previous === undefined) delete process.env.GOOGLE_CLOUD_VISION_API_KEY;
-    else process.env.GOOGLE_CLOUD_VISION_API_KEY = previous;
-  }
+  });
 });
 
-test('não chama o Google quando a quota mensal termina', async () => {
-  const previous = process.env.GOOGLE_CLOUD_VISION_API_KEY;
-  process.env.GOOGLE_CLOUD_VISION_API_KEY = 'test-key';
-  let fetched = false;
-  try {
+test('interpreta a probabilidade retornada pelo Clef', async () => {
+  await withCloudflareConfig(async () => {
+    const result = await moderateImageWithCloudflare(new Uint8Array([1, 2, 3]), async (url, init) => {
+      assert.match(String(url), /accounts\/account-id\/ai\/run\/@cf\/cloudflare\/clef-2$/);
+      assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer test-token');
+      return Response.json({ success: true, result: { answers: { nsfw: { type: 'noul', noul: 0.95 } } } });
+    });
+    assert.equal(result.decision, 'blocked');
+  });
+});
+
+test('não chama a Cloudflare quando a quota mensal termina', async () => {
+  await withCloudflareConfig(async () => {
+    let fetched = false;
     await assert.rejects(
-      moderateImageWithGoogleVision(
+      moderateImageWithCloudflare(
         new Uint8Array([1, 2, 3]),
         async () => {
           fetched = true;
@@ -92,10 +90,7 @@ test('não chama o Google quando a quota mensal termina', async () => {
       ModerationQuotaExceededError,
     );
     assert.equal(fetched, false);
-  } finally {
-    if (previous === undefined) delete process.env.GOOGLE_CLOUD_VISION_API_KEY;
-    else process.env.GOOGLE_CLOUD_VISION_API_KEY = previous;
-  }
+  });
 });
 
 test('autorização do cron exige Bearer com correspondência exata', () => {

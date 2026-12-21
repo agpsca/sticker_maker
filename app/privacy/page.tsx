@@ -23,7 +23,7 @@ const topics = [
   {
     icon: ScanEye,
     title: 'Análise NSFW',
-    text: 'Google Cloud Vision recebe os bytes da imagem final para avaliar nudez ou conteúdo sexual. E-mail, username, áudio e URLs privadas não são enviados. Animações seguem para revisão manual.',
+    text: 'Cloudflare Workers AI recebe os bytes WebP da imagem final para avaliar nudez ou conteúdo sexual. E-mail, username, áudio e URLs privadas não são enviados. O modelo declara retenção zero; animações seguem para revisão manual.',
   },
   {
     icon: ShieldCheck,

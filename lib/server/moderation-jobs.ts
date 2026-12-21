@@ -1,6 +1,6 @@
 import {
   animatedStickerOutcome,
-  moderateImageWithGoogleVision,
+  moderateImageWithCloudflare,
   ModerationQuotaExceededError,
   providerUnavailableOutcome,
   type ModerationOutcome,
@@ -9,22 +9,22 @@ import { getSupabaseAdmin } from '@/lib/server/supabase';
 
 const CLAIM_LEASE_SECONDS = 60;
 const MAX_BATCH_SIZE = 5;
-const DEFAULT_MONTHLY_UNIT_LIMIT = 900;
+const DEFAULT_MONTHLY_REQUEST_LIMIT = 900;
 
 interface ModerationQuotaResult {
   allowed: boolean;
 }
 
-function monthlyUnitLimit(): number {
-  const configured = Number(process.env.MODERATION_MONTHLY_UNIT_LIMIT || DEFAULT_MONTHLY_UNIT_LIMIT);
+function monthlyRequestLimit(): number {
+  const configured = Number(process.env.MODERATION_MONTHLY_REQUEST_LIMIT || DEFAULT_MONTHLY_REQUEST_LIMIT);
   return Number.isInteger(configured) && configured >= 1 && configured <= 1000
     ? configured
-    : DEFAULT_MONTHLY_UNIT_LIMIT;
+    : DEFAULT_MONTHLY_REQUEST_LIMIT;
 }
 
-async function reserveModerationUnit(): Promise<boolean> {
+async function reserveModerationRequest(): Promise<boolean> {
   const { data, error } = await getSupabaseAdmin().rpc('consume_moderation_monthly_quota', {
-    p_limit: monthlyUnitLimit(),
+    p_limit: monthlyRequestLimit(),
   });
   if (error) {
     console.error(JSON.stringify({ event: 'moderation_quota_reservation_failed', code: error.code || 'DATABASE_ERROR' }));
@@ -113,10 +113,10 @@ async function outcomeForJob(job: ClaimedModerationJob): Promise<ModerationOutco
   }
 
   try {
-    return await moderateImageWithGoogleVision(
+    return await moderateImageWithCloudflare(
       new Uint8Array(await data.arrayBuffer()),
       fetch,
-      reserveModerationUnit,
+      reserveModerationRequest,
     );
   } catch (error) {
     if (error instanceof ModerationQuotaExceededError) {
