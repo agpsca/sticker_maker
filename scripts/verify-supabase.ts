@@ -35,6 +35,18 @@ async function main() {
   const { data: users, error: usersError } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1 });
   if (usersError) throw new Error(`Supabase Auth Admin: ${usersError.message}`);
   console.log(`✓ Auth Admin: acessível (${users.total ?? users.users.length} usuários)`);
+  const { data: adminRoles, error: adminRoleError } = await supabase.from('user_roles').select('user_id').eq('role', 'admin');
+  if (adminRoleError) throw new Error(`Papéis administrativos: ${adminRoleError.message}`);
+  let administratorsWithMfa = 0;
+  for (const role of adminRoles || []) {
+    const { data: factors, error: factorsError } = await supabase.auth.admin.mfa.listFactors({ userId: role.user_id });
+    if (factorsError) throw new Error(`MFA administrativo: ${factorsError.message}`);
+    if (factors.factors.some((factor) => factor.status === 'verified')) administratorsWithMfa += 1;
+  }
+  if (adminRoles?.length && administratorsWithMfa !== adminRoles.length) {
+    throw new Error('Existe uma conta administrativa sem MFA verificado.');
+  }
+  console.log(`✓ MFA administrativo: ${administratorsWithMfa}/${adminRoles?.length || 0} contas protegidas`);
   console.log(`✓ Login por e-mail: ativo; cadastro público: ${settings.disable_signup ? 'desativado' : 'ativo'}`);
 
   const { data: buckets, error: bucketError } = await supabase.storage.listBuckets();
