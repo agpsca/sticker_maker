@@ -10,7 +10,7 @@ on:
       - 'lib/server/moderation-jobs.ts'
       - 'supabase/moderation.sql'
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '2-59/5 * * * *'
   workflow_dispatch:
 
 permissions:
