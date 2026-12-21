@@ -454,7 +454,7 @@ end;
 $$;
 
 create or replace function public.consume_moderation_monthly_quota(p_limit integer default 900)
-returns table (allowed boolean, used_requests integer, remaining_requests integer, period_start date)
+returns table (allowed boolean, used_requests integer, remaining_requests integer, quota_period_start date)
 language plpgsql
 security definer
 set search_path = ''
