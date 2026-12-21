@@ -24,6 +24,28 @@ alter table public.stickers
   add constraint stickers_status_check
   check (status in ('pending', 'processing', 'approved', 'blocked', 'manual_review', 'rejected'));
 
+-- Keep the legacy one-day audit table compatible with the automated statuses.
+do $$
+declare
+  constraint_record record;
+begin
+  if to_regclass('public.stickers_logs') is not null then
+    for constraint_record in
+      select conname
+      from pg_catalog.pg_constraint
+      where conrelid = 'public.stickers_logs'::regclass
+        and contype = 'c'
+        and pg_catalog.pg_get_constraintdef(oid) ~* '\mstatus\M'
+    loop
+      execute format('alter table public.stickers_logs drop constraint %I', constraint_record.conname);
+    end loop;
+    alter table public.stickers_logs
+      add constraint stickers_logs_status_check
+      check (sticker_status in ('pending', 'processing', 'approved', 'blocked', 'manual_review', 'rejected'));
+  end if;
+end
+$$;
+
 create table if not exists public.moderation_jobs (
   id uuid primary key default gen_random_uuid(),
   sticker_id uuid not null references public.stickers(id) on delete cascade,
