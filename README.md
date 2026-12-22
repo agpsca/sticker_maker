@@ -95,6 +95,14 @@ Imagens estáticas claras são aprovadas ou bloqueadas automaticamente. Resultad
 
 O contador mensal reserva uma chamada antes de cada tentativa. Ao chegar a 900 chamadas, novas imagens seguem para `manual_review` sem chamar a Cloudflare. Esse limite é uma política adicional do projeto; o consumo faturável da Cloudflare continua sendo medido em Neurons.
 
+## Compartilhamento
+
+O WhatsApp ainda não libera áudio em figurinha de terceiros, então o botão de compartilhar entrega um MP4 com H.264 e AAC, que chega como vídeo e toca com som. O arquivo é montado sob demanda em `/api/stickers/[id]/video` a partir do WebP e do Opus já armazenados, com limite próprio de requisições por ser uma rota que consome CPU.
+
+O FFmpeg empacotado não decodifica WebP animado, por isso o Sharp extrai os quadros e os entrega como rawvideo. Como o H.264 não tem canal alfa, o fundo transparente vira a cor definida em `BACKGROUND`, em `lib/server/sticker-video.ts`.
+
+No navegador, o envio usa a folha de compartilhamento do sistema pela Web Share API. Onde ela não aceita arquivos, o botão baixa o MP4.
+
 ## E-mail de produção
 
 O provedor de e-mail padrão do Supabase é limitado a cerca de duas mensagens por hora. Antes de divulgar o cadastro, configure um SMTP próprio em **Authentication → SMTP Settings** e ajuste os limites de envio do Auth para a capacidade do provedor. Confirmação, recuperação e troca de e-mail dependem desse serviço.
@@ -246,6 +254,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `app/api/stickers/route.ts` | Consulta da galeria. |
 | `app/api/stickers/create/route.ts` | Conversão e publicação autenticada. |
 | `app/api/stickers/[id]/route.ts` | Exclusão pelo proprietário ou administrador. |
+| `app/api/stickers/[id]/video/route.ts` | Monta o MP4 de compartilhamento sob demanda. |
 | `app/api/profile/route.ts` | Atualização autenticada do username. |
 | `app/api/admin/stickers/` | Fila e ações administrativas. |
 | `components/login-form.tsx` | Login por e-mail e senha. |
@@ -254,6 +263,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `components/profile-form.tsx` | Edição do username e solicitação de troca de e-mail. |
 | `components/admin-panel.tsx` | Aprovação, rejeição e exclusão. |
 | `components/gallery.tsx` | Galeria e reprodução do som. |
+| `components/share-sticker-button.tsx` | Compartilhamento do MP4 pela folha do sistema, com queda para download. |
 | `components/sticker-creator.tsx` | Editor de recorte, fundo, trecho de áudio, volume e envio. |
 | `lib/supabase/client.ts` | Cliente de autenticação do navegador. |
 | `lib/supabase/server.ts` | Cliente SSR baseado em cookies. |
@@ -263,6 +273,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `lib/server/stickers.ts` | Consulta, moderação, exclusão e propriedade. |
 | `lib/server/sticker-create.ts` | Upload, inserção e rollback da publicação. |
 | `lib/server/sticker-conversion.ts` | Conversão e aplicação dos ajustes com Sharp e FFmpeg. |
+| `lib/server/sticker-video.ts` | Monta o MP4 com H.264 e AAC a partir do WebP e do Opus. |
 | `lib/sticker-edits.ts` | Tipos, limites e validação dos parâmetros do editor. |
 | `lib/server/sticker-media.ts` | Validação final de WebP e Opus. |
 | `lib/server/rate-limit.ts` | Limites persistentes por IP, conta ou usuário. |
