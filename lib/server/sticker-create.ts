@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { StickerView } from '@/lib/types';
 import { prepareStickerImage, prepareStickerSound, StickerConversionBusyError } from '@/lib/server/sticker-conversion';
 import {
@@ -22,10 +22,6 @@ export interface NewStickerFields {
 
 function cleanText(value: unknown, maximum: number): string {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, maximum);
-}
-
-function ownershipHash(userId: string): string {
-  return createHmac('sha256', getSupabaseConfig().ownerHashSecret).update(userId).digest('hex');
 }
 
 export async function createSticker(
@@ -90,7 +86,6 @@ export async function createSticker(
     sound_size_bytes: sound.contents.length,
     is_animated: image.isAnimated,
     sound_duration_ms: sound.durationMs,
-    owner_hash: ownershipHash(userId),
     status: 'pending' as const,
   };
 

@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeading } from '@/components/page-heading';
+import { ShareStickerButton } from '@/components/share-sticker-button';
 import { StickerCard } from '@/components/sticker-card';
 
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : 'A operação falhou.'; }
@@ -41,6 +42,6 @@ export function Gallery() {
       {!loading && !error && items.length === 0 && <EmptyState icon={<ImageIcon className="size-5" />} title={emptyTitle} action={!query.trim() ? <Button asChild variant="outline"><Link href="/create">Enviar a primeira figurinha</Link></Button> : undefined}>{emptyDescription}</EmptyState>}
       {!loading && !error && items.length > 0 && <ul className="grid list-none grid-cols-2 gap-px overflow-hidden border border-border bg-border p-0 sm:grid-cols-3 lg:grid-cols-4">{items.map((item) => <li className="bg-background" key={item.id}><StickerCard item={item} onOpen={() => setSelected(item)} onDelete={() => deleteItem(item)} /></li>)}</ul>}
     </section>
-    <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelected(null); }}>{selected && <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{selected.titulo}</DialogTitle><DialogDescription>@{selected.autor} · {selected.segundos.toFixed(1)} s de áudio</DialogDescription></DialogHeader><div className="lab-checker overflow-hidden bg-muted"><img className="max-h-[65vh] w-full object-contain" src={selected.imageUrl} alt={selected.titulo} /></div><audio className="w-full" src={selected.soundUrl} controls preload="metadata" /></DialogContent>}</Dialog>
+    <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelected(null); }}>{selected && <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{selected.titulo}</DialogTitle><DialogDescription>@{selected.autor} · {selected.segundos.toFixed(1)} s de áudio</DialogDescription></DialogHeader><div className="lab-checker overflow-hidden bg-muted"><img className="max-h-[65vh] w-full object-contain" src={selected.imageUrl} alt={selected.titulo} /></div><audio className="w-full" src={selected.soundUrl} controls preload="metadata" /><ShareStickerButton item={selected} /></DialogContent>}</Dialog>
   </div>;
 }
