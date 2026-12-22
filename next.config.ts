@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
       './node_modules/ffmpeg-static/ffmpeg.LICENSE',
       './node_modules/ffmpeg-static/ffmpeg.README',
     ],
+    '/api/stickers/[id]/video': [
+      './node_modules/ffmpeg-static/ffmpeg',
+      './node_modules/ffmpeg-static/ffmpeg.LICENSE',
+      './node_modules/ffmpeg-static/ffmpeg.README',
+    ],
   },
   async headers() {
     return [

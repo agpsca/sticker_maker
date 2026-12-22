@@ -13,3 +13,4 @@ coverage/
 semantic-review/
 .DS_Store
 pnpm-debug.log*
+.vercel

@@ -14,7 +14,6 @@ export interface StickerRow {
   sound_size_bytes: number;
   is_animated: boolean;
   sound_duration_ms: number;
-  owner_hash: string;
   status: StickerStatus;
   uploaded_at: string;
 }
@@ -158,8 +157,42 @@ export async function updateStickerStatus(id: string, status: Exclude<StickerSta
   if (!data) throw new StickerServiceError('Figurinha não encontrada.', 404);
 }
 
-export async function deleteSticker(id: string, userId: string, admin: boolean, mfaVerified: boolean): Promise<void> {
+/** Baixa a mídia de uma figurinha que o usuário pode compartilhar: aprovada, própria ou como administrador. */
+export async function stickerShareSource(
+  id: string,
+  userId: string | null,
+  admin: boolean,
+): Promise<{ name: string; image: Buffer; sound: Buffer }> {
   const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.from('stickers').select('*').eq('id', id).maybeSingle();
+  if (error) {
+    console.error(JSON.stringify({ event: 'sticker_share_lookup_failed', code: error.code || 'DATABASE_ERROR' }));
+    throw new StickerServiceError('Não foi possível consultar a figurinha.', 502, 'SHARE_LOOKUP_ERROR');
+  }
+  if (!data) throw new StickerServiceError('Figurinha não encontrada.', 404);
+
+  const row = data as StickerRow;
+  const own = Boolean(userId) && row.user_id === userId;
+  // Figurinha não aprovada só pode sair daqui para quem a enviou ou para a moderação.
+  if (row.status !== 'approved' && !own && !admin) throw new StickerServiceError('Figurinha não encontrada.', 404);
+
+  const [image, sound] = await Promise.all([
+    supabase.storage.from(row.image_bucket).download(row.image_path),
+    supabase.storage.from(row.sound_bucket).download(row.sound_path),
+  ]);
+  if (image.error || !image.data || sound.error || !sound.data) {
+    console.error(JSON.stringify({ event: 'sticker_share_download_failed', stickerId: row.id }));
+    throw new StickerServiceError('A mídia da figurinha está indisponível.', 502, 'STORAGE_DOWNLOAD_ERROR');
+  }
+
+  return {
+    name: row.name,
+    image: Buffer.from(await image.data.arrayBuffer()),
+    sound: Buffer.from(await sound.data.arrayBuffer()),
+  };
+}
+
+export async function deleteSticker(id: string, userId: string, admin: boolean, mfaVerified: boolean): Promise<void> {  const supabase = getSupabaseAdmin();
   const { data, error } = await supabase.from('stickers').select('*').eq('id', id).maybeSingle();
   if (error) {
     console.error(JSON.stringify({ event: 'sticker_delete_lookup_failed', code: error.code || 'DATABASE_ERROR' }));
