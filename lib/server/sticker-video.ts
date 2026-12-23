@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
+import { parseBuffer } from 'music-metadata';
 import sharp from 'sharp';
 
 // O H.264 não tem canal alfa: o fundo transparente da figurinha vira esta cor no vídeo.
@@ -88,6 +89,13 @@ export async function renderStickerVideo(
   signal?: AbortSignal,
 ): Promise<Buffer> {
   const { raw, frames, fps } = await decodeFrames(image);
+
+  // O `loop` gera quadros sem fim e o `-shortest` sozinho transborda ao esvaziar o buffer do
+  // encoder, então a saída é limitada pela duração real do áudio, não pela registrada no banco.
+  const metadata = await parseBuffer(sound, { mimeType: 'audio/ogg' }, { duration: true });
+  const seconds = metadata.format.duration;
+  if (!seconds || seconds <= 0) throw new StickerVideoError('Não foi possível medir a duração do áudio.');
+
   const directory = await mkdtemp(join(tmpdir(), 'sticker-video-'));
   const soundPath = join(directory, 'sound.ogg');
   const outputPath = join(directory, 'sticker.mp4');
@@ -108,7 +116,7 @@ export async function renderStickerVideo(
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26',
       '-profile:v', 'baseline', '-level', '3.1',
       '-c:a', 'aac', '-b:a', '96k', '-ac', '1', '-ar', '44100',
-      '-shortest', '-movflags', '+faststart',
+      '-shortest', '-t', seconds.toFixed(3), '-movflags', '+faststart',
       '-f', 'mp4', '-y', outputPath,
     ], signal);
     return await readFile(outputPath);

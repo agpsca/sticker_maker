@@ -45,6 +45,14 @@ function isMp4(buffer: Buffer): boolean {
   return buffer.length > 12 && buffer.toString('ascii', 4, 8) === 'ftyp';
 }
 
+/** Lê a duração que o container declara, em segundos. */
+function durationSeconds(video: Buffer): number {
+  const probe = ffmpeg(['-i', 'pipe:0', '-f', 'null', '-'], video);
+  const match = probe.stderr.match(/Duration: (\d+):(\d+):(\d+\.\d+)/);
+  assert.ok(match, `não foi possível ler a duração: ${probe.stderr}`);
+  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+}
+
 test('monta MP4 com vídeo e áudio a partir de figurinha animada', async () => {
   const video = await renderStickerVideo(animatedSticker(), sound(1));
   assert.ok(isMp4(video), 'a saída não é um MP4');
@@ -59,6 +67,16 @@ test('monta MP4 a partir de figurinha estática, repetindo o quadro durante o á
   const video = await renderStickerVideo(await staticSticker(), sound(2));
   assert.ok(isMp4(video), 'a saída não é um MP4');
   assert.ok(video.length > 1024, 'o MP4 saiu pequeno demais para conter dois segundos');
+});
+
+test('não estica o vídeo além do áudio na duração máxima da figurinha', async () => {
+  // O `loop` gera quadros sem fim: sem o `-t` o `-shortest` transbordava quase dois segundos.
+  const video = await renderStickerVideo(await staticSticker(), sound(10));
+  const duration = durationSeconds(video);
+  assert.ok(
+    Math.abs(duration - 10) < 0.3,
+    `a duração ficou em ${duration}s em vez dos 10s do áudio`,
+  );
 });
 
 test('rejeita imagem corrompida em vez de produzir vídeo vazio', async () => {

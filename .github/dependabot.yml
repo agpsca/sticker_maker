@@ -12,3 +12,10 @@ updates:
         dependency-type: production
       development-dependencies:
         dependency-type: development
+    ignore:
+      # O typescript-eslint recusa TypeScript 7 ("does not support TS 7.0") e nenhuma
+      # versão dele aceita, nem a mais recente: o peer continua em >=4.8.4 <6.1.0.
+      # O major fica travado até a ferramenta de lint acompanhar, senão o pnpm lint quebra.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
