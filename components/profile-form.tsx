@@ -24,6 +24,23 @@ export function ProfileForm({ initialEmail, initialUsername }: ProfileFormProps)
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const [confirmation, setConfirmation] = useState('');
+  const [deletionError, setDeletionError] = useState('');
+
+  async function deleteAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (confirmation !== 'EXCLUIR' || saving) return;
+    setSaving(true);
+    setDeletionError('');
+    try {
+      await apiRequest('/profile', { method: 'DELETE', headers: { 'X-Confirm-Deletion': confirmation } });
+      window.location.replace('/');
+    } catch (failure) {
+      setDeletionError(failure instanceof Error ? failure.message : 'Não foi possível excluir a conta.');
+      setSaving(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -123,6 +140,14 @@ export function ProfileForm({ initialEmail, initialUsername }: ProfileFormProps)
           <Button className="w-full" type="submit" size="lg" disabled={saving}>
             {saving ? <><LoaderCircle className="animate-spin" />Salvando…</> : 'Salvar alterações'}
           </Button>
+        </form>
+        <form className="mt-8 space-y-3 border-t pt-5" onSubmit={deleteAccount}>
+          <h2 className="font-semibold">Excluir minha conta</h2>
+          <p className="text-sm text-muted-foreground">Você não poderá recuperar a conta. As figurinhas aprovadas ficam na galeria sem o seu nome. O site exclui os outros envios e apaga os arquivos de imagem e áudio.</p>
+          <Label htmlFor="confirm-delete">Digite EXCLUIR para confirmar</Label>
+          <Input id="confirm-delete" autoComplete="off" value={confirmation} disabled={saving} onChange={event => setConfirmation(event.target.value)} />
+          {deletionError && <p role="alert" className="text-sm text-destructive">{deletionError}</p>}
+          <Button type="submit" variant="destructive" disabled={saving || confirmation !== 'EXCLUIR'}>Excluir minha conta</Button>
         </form>
       </CardContent>
     </Card>

@@ -25,6 +25,8 @@ declare
   new_username text;
   terms_version text;
 begin
+  -- Quem entra com o Google escolhe o nome público e aceita os termos depois do login.
+  if new.raw_app_meta_data ->> 'provider' = 'google' then return new; end if;
   new_username := lower(trim(new.raw_user_meta_data ->> 'username'));
   terms_version := trim(new.raw_user_meta_data ->> 'terms_version');
 
@@ -72,5 +74,20 @@ $$;
 
 revoke all on function public.signup_profile_trigger_installed() from public, anon, authenticated;
 grant execute on function public.signup_profile_trigger_installed() to service_role;
+
+-- Somente o backend chama esta função, com o ID da sessão verificada.
+create or replace function public.complete_google_signup(p_user_id uuid, p_username text, p_terms_version text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if p_terms_version is distinct from '2026-12-21' then raise exception 'invalid terms'; end if;
+  perform 1 from auth.users where id = p_user_id and raw_app_meta_data ->> 'provider' = 'google' for update;
+  if not found then raise exception 'google account required'; end if;
+  if exists (select 1 from public.profiles where user_id = p_user_id) then return; end if;
+  insert into public.profiles (user_id, username) values (p_user_id, p_username);
+  insert into public.terms_acceptances (user_id, version) values (p_user_id, p_terms_version);
+end;
+$$;
+revoke all on function public.complete_google_signup(uuid,text,text) from public, anon, authenticated;
+grant execute on function public.complete_google_signup(uuid,text,text) to service_role;
 
 commit;

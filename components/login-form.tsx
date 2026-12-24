@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { KeyRound, LoaderCircle, LogIn, TriangleAlert, UserPlus } from 'lucide-react';
+import { GoogleAuthButton } from '@/components/google-auth-button';
 import { apiRequest } from '@/lib/client/api';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -50,9 +51,10 @@ export function LoginForm({ nextPath, notice }: { nextPath: string; notice?: str
       <CardHeader className="items-center text-center">
         <span className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary"><KeyRound className="size-6" /></span>
         <CardTitle className="text-2xl">Entrar</CardTitle>
-        <CardDescription>Use seu e-mail e senha. Se ainda não tiver uma conta, faça o cadastro.</CardDescription>
+        <CardDescription>Use sua conta do Google ou entre com e-mail e senha.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-5">
+        <GoogleAuthButton nextPath={nextPath} disabled={loading} onStart={() => { setLoading(true); setError(''); }} onError={message => { setLoading(false); setError(message); }} />
         <form className="space-y-5" onSubmit={submit}>
           <div className="space-y-2"><Label htmlFor="email">E-mail</Label><Input id="email" type="email" autoComplete="email" required value={email} disabled={loading} onChange={(event) => setEmail(event.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="password">Senha</Label><Input id="password" type="password" autoComplete="current-password" required value={password} disabled={loading} onChange={(event) => setPassword(event.target.value)} /></div>

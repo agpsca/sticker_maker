@@ -35,6 +35,7 @@ async function main() {
     'moderation_results',
     'moderation_usage_monthly',
     'sticker_activity_logs',
+    'account_media_cleanup',
   ] as const;
   for (const table of tables) {
     const { count, error } = await supabase.from(table).select('*', { count: 'exact', head: true });
@@ -92,6 +93,7 @@ async function main() {
     'moderation_results',
     'moderation_usage_monthly',
     'sticker_activity_logs',
+    'account_media_cleanup',
   ]) {
     const { error } = await publicClient.from(protectedTable).select('*').limit(1);
     if (!error) throw new Error(`A tabela ${protectedTable} está acessível com a chave pública.`);
@@ -111,6 +113,9 @@ async function main() {
     throw new Error('A função consume_rate_limit não existe. Execute supabase/rate_limits.sql antes do deploy.');
   }
   console.log('✓ Rate limit persistente: instalado');
+  if (!schema.paths?.['/rpc/delete_sticker_account']) {
+    throw new Error('Execute supabase/account_deletion.sql antes do deploy.');
+  }
   const moderationRpcs = [
     '/rpc/create_sticker_report',
     '/rpc/claim_moderation_jobs',
@@ -122,6 +127,7 @@ async function main() {
     if (!schema.paths?.[rpc]) throw new Error(`A função ${rpc.slice('/rpc/'.length)} não existe. Execute as migrações de moderação.`);
   }
   console.log('✓ Denúncias, fila de moderação e logs de 24 horas: instalados');
+  if (!schema.paths?.['/rpc/complete_google_signup']) throw new Error('Reaplique supabase/signup.sql antes de habilitar o Google.');
   if (!schema.paths?.['/rpc/signup_profile_trigger_installed']) {
     throw new Error('O trigger de cadastro não existe. Execute supabase/signup.sql antes de habilitar cadastros.');
   }

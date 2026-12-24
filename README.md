@@ -43,7 +43,7 @@ OWNER_HASH_SECRET=64-character-random-hex-secret
 
 ## Preparar a autenticação
 
-Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql`, `supabase/storage.sql`, `supabase/signup.sql`, `supabase/reports.sql` e `supabase/moderation.sql` no SQL Editor, nessa ordem. As migrações:
+Execute `supabase/auth.sql`, `supabase/profiles.sql`, `supabase/rate_limits.sql`, `supabase/storage.sql`, `supabase/signup.sql`, `supabase/reports.sql`, `supabase/moderation.sql` e `supabase/account_deletion.sql` no SQL Editor, nessa ordem. As migrações:
 
 - adicionam `user_id` à tabela `stickers`;
 - criam o índice de propriedade;
@@ -67,6 +67,22 @@ No painel do Supabase:
 A Sitekey do Turnstile é pública e pode ser substituída por `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. A Secret key fica somente no Supabase e nunca entra no `.env` do aplicativo.
 
 O cadastro em `/register` grava `username` e a versão aceita dos termos nos metadados do Auth. O trigger de `supabase/signup.sql` valida os dados, cria `profiles` e registra `terms_acceptances` na mesma transação. O nome deve ter de 3 a 20 caracteres e aceitar somente letras minúsculas, números e `_`. Depois da confirmação do e-mail, o usuário pode editar o nome em `/profile`.
+
+### Exclusão de conta
+
+Para excluir a conta, entre com sua senha ou com o Google. Em até dez minutos, abra `/profile`, digite `EXCLUIR` e confirme. Administradores e usuários com MFA precisam confirmar o segundo fator na sessão.
+
+As figurinhas aprovadas ficam na galeria sem o nome do autor. O banco exclui os outros envios na mesma transação que exclui a conta. Aplique `supabase/account_deletion.sql` antes de publicar o aplicativo. Mantenha o cron de moderação ativo: ele lê a fila `account_media_cleanup` e remove até 100 arquivos do Storage por execução. Se a remoção falhar, os caminhos continuam na fila para a próxima tentativa.
+
+### Login com o Google
+
+1. Se o projeto já está instalado, reaplique `supabase/signup.sql`. No primeiro acesso com o Google, quem ainda não tem perfil escolhe um nome público e aceita os termos. Quem já tem perfil mantém o nome e os envios.
+2. No Google Cloud, configure a tela de consentimento. Crie um cliente OAuth do tipo **Aplicativo da Web** com os escopos `openid`, e-mail e perfil. Cadastre a origem do aplicativo. No Supabase, abra **Authentication**, depois **Providers** e **Google**. Copie o endereço `https://<projeto>.supabase.co/auth/v1/callback` desse painel e cadastre-o no Google Cloud como URI de redirecionamento.
+3. No painel do provedor Google no Supabase, informe o Client ID e o Client Secret e ative o provedor. Não coloque o segredo no Next.js nem no Git.
+4. Em **URL Configuration** no Supabase, autorize `/auth/callback` com a origem completa de cada ambiente, inclusive o local. Se a origem for diferente de **Site URL**, autorize também `/auth/callback?provider=google&next=*` nessa origem. Escreva o domínio por extenso, sem curingas.
+5. Em homologação, selecione **Continuar com o Google** em `/login` ou `/register` com uma conta de teste autorizada no Google. No primeiro acesso, tente um nome já ocupado antes de concluir o cadastro. Saia e entre outra vez: o site deve manter seu nome sem pedir novo cadastro. Teste também o cancelamento e o login por senha. O aplicativo só aceita rotas internas conhecidas como destino após o login.
+
+[Configurar o Google no Supabase Auth](https://supabase.com/docs/guides/auth/social-login/auth-google).
 
 Para transformar um usuário em administrador:
 
@@ -101,7 +117,13 @@ O WhatsApp ainda não libera áudio em figurinha de terceiros, então o botão d
 
 O FFmpeg empacotado não decodifica WebP animado, por isso o Sharp extrai os quadros e os entrega como rawvideo. Como o H.264 não tem canal alfa, o fundo transparente vira a cor definida em `BACKGROUND`, em `lib/server/sticker-video.ts`.
 
-No navegador, o envio usa a folha de compartilhamento do sistema pela Web Share API. Onde ela não aceita arquivos, o botão baixa o MP4.
+### Como enviar pelo WhatsApp
+
+1. Abra a galeria do Sticker Maker e toque na figurinha que quer enviar.
+2. Toque em **Compartilhar com som** e aguarde o site preparar o vídeo.
+3. Escolha **WhatsApp**, selecione a conversa e toque em **Enviar**.
+
+Se o navegador baixar o arquivo em vez de abrir a lista de aplicativos, abra a conversa no WhatsApp e anexe o vídeo da pasta de downloads. A pessoa recebe um vídeo MP4 com som, não uma figurinha nativa do WhatsApp.
 
 ## E-mail de produção
 
@@ -246,7 +268,7 @@ A API usa `auth.getUser()` no servidor. A autorização não depende de estado e
 | `app/forgot-password/page.tsx` | Solicitação de link de recuperação. |
 | `app/reset-password/page.tsx` | Definição de uma nova senha após o callback. |
 | `app/mfa/page.tsx` | Cadastro e confirmação do segundo fator TOTP. |
-| `app/auth/callback/route.ts` | Troca o código PKCE de recuperação por uma sessão. |
+| `app/auth/callback/route.ts` | Troca o código PKCE do login com o Google ou do fluxo por e-mail por uma sessão. |
 | `app/auth/confirm/route.ts` | Valida tokens de e-mail sem depender do navegador original. |
 | `app/profile/page.tsx` | Página protegida para editar username e solicitar troca de e-mail. |
 | `app/admin/page.tsx` | Painel protegido de moderação. |
