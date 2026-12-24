@@ -15,13 +15,19 @@ async function hasSupabaseSessionCookie(): Promise<boolean> {
   return cookieStore.getAll().some(({ name }) => name.startsWith('sb-') && name.includes('-auth-token'));
 }
 
-export async function getCurrentUser(): Promise<User | null> {
+export async function getSessionUser(): Promise<User | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) return null;
   if (!await hasSupabaseSessionCookie()) return null;
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getUser();
   if (error) return null;
   return data.user;
+}
+
+export async function getCurrentUser(): Promise<User | null> {
+  const user = await getSessionUser();
+  if (user?.app_metadata.provider === 'google' && !await getUsername(user.id)) return null;
+  return user;
 }
 
 export async function isAdmin(userId: string): Promise<boolean> {
@@ -63,6 +69,7 @@ export async function getAuthContext(): Promise<AuthContext> {
     getUsername(user.id),
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
   ]);
+  if (user.app_metadata.provider === 'google' && !username) return { user: null, admin: false, username: null, mfaVerified: false };
   return {
     user,
     admin,

@@ -8,7 +8,7 @@ O Sticker Maker combina participação comunitária com curadoria centralizada. 
 - concluir testes reais de cadastro, confirmação, reenvio, recuperação e troca de e-mail;
 - exigir MFA em todas as contas administrativas;
 - adicionar denúncia de conteúdo e fila de tratamento;
-- oferecer exclusão de conta e definir o destino de publicações já aprovadas;
+- excluir uma conta de teste em homologação e conferir se a galeria mantém as figurinhas aprovadas sem o nome do autor e se o Storage remove os arquivos dos demais envios;
 - publicar políticas de privacidade, conteúdo, direitos autorais e recurso adequadas à jurisdição do operador;
 - documentar e testar backup e restauração do PostgreSQL e dos buckets.
 

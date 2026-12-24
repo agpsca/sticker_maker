@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NextRequest } from 'next/server';
 import { GET as listPendingStickers } from '../app/api/admin/stickers/route.ts';
-import { PATCH as updateProfile } from '../app/api/profile/route.ts';
+import { PATCH as updateProfile, DELETE as deleteAccount } from '../app/api/profile/route.ts';
 import { DELETE as deleteSticker } from '../app/api/stickers/[id]/route.ts';
 import { GET as confirmEmail } from '../app/auth/confirm/route.ts';
 import { POST as registerUser } from '../app/api/auth/register/route.ts';
@@ -192,4 +192,20 @@ test('nega mutação enviada por outra origem', async () => {
     erro: 'Origem da requisição não permitida.',
     codigo: 'ORIGEM_INVALIDA',
   });
+});
+
+
+test('exclusão de conta rejeita requisições de outra origem e sem sessão', async () => {
+  for (const [origin, status] of [['https://other.example', 403], ['http://localhost', 401]] as const) {
+    const request = new NextRequest('http://localhost/api/profile', {
+      method: 'DELETE', headers: { host: 'localhost', origin, 'X-Confirm-Deletion': 'EXCLUIR' },
+    });
+    assert.equal((await withoutSupabasePublicConfig(() => deleteAccount(request))).status, status);
+  }
+});
+
+test('callback Google cancelado não cria sessão nem redireciona a destino externo', async () => {
+  const { GET: callback } = await import('../app/auth/callback/route.ts');
+  const response = await callback(new NextRequest('http://localhost/auth/callback?provider=google&error=access_denied&next=https://other.example'));
+  assert.equal(response.headers.get('location'), 'http://localhost/login?google=invalid');
 });

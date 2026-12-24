@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Download, LoaderCircle, Share2 } from 'lucide-react';
 import type { StickerView } from '@/lib/types';
@@ -64,6 +65,7 @@ export function ShareStickerButton({ item }: { item: StickerView }) {
       <Download className="size-3.5 shrink-0" />
       O WhatsApp não aceita som em figurinha de terceiros, então enviamos um vídeo MP4.
     </p>
+    <Link className="inline-block py-1 text-sm text-primary underline underline-offset-4" href="/como-enviar">Como enviar pelo WhatsApp</Link>
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
   </div>;
 }

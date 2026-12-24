@@ -6,6 +6,7 @@ import { CheckCircle2, LoaderCircle, RefreshCw, TriangleAlert, UserPlus } from '
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { GoogleAuthButton } from '@/components/google-auth-button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -94,9 +95,10 @@ export function RegisterForm() {
       <CardHeader className="items-center text-center">
         <span className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary"><UserPlus className="size-6" /></span>
         <CardTitle className="text-2xl">Criar conta</CardTitle>
-        <CardDescription>Escolha seu nome público e confirme o e-mail antes de publicar.</CardDescription>
+        <CardDescription>Use sua conta do Google ou crie uma conta com e-mail e senha.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {!sent && <GoogleAuthButton nextPath="/profile" disabled={sending} onStart={() => { setSending(true); setError(''); }} onError={message => { setSending(false); setError(message); }} />}
         {!sent ? (
           <form className="space-y-5" onSubmit={submit}>
             <div className="space-y-2"><Label htmlFor="register-username">Nome de usuário</Label><Input id="register-username" type="text" minLength={3} maxLength={20} pattern="[a-z0-9_]{3,20}" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" required value={username} disabled={sending} onChange={(event) => setUsername(event.target.value.toLowerCase())} /><p className="text-xs text-muted-foreground">De 3 a 20 letras minúsculas, números ou _.</p></div>

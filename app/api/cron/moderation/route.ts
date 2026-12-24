@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { processModerationBatch } from '@/lib/server/moderation-jobs';
 
+import { cleanDeletedAccountMedia } from '@/lib/server/account-deletion';
+
 export const maxDuration = 30;
 
 function digest(value: string): Buffer {
@@ -34,6 +36,7 @@ export async function GET(request: Request): Promise<Response> {
   const startedAt = Date.now();
   try {
     const result = await processModerationBatch(5);
+    await cleanDeletedAccountMedia();
     console.info(JSON.stringify({
       event: 'moderation_batch_completed',
       claimed: result.claimed,
