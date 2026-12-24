@@ -2,7 +2,7 @@
   "name": "sticker_maker",
   "version": "2.0.0",
   "private": true,
-  "packageManager": "pnpm@12.6.0",
+  "packageManager": "pnpm@12.30.1",
   "type": "module",
   "description": "Hub comunitário para criar, publicar e moderar figurinhas com som",
   "license": "MIT",
