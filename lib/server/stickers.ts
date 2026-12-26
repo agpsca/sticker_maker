@@ -124,12 +124,26 @@ export async function stickerViews(
   return views;
 }
 
-async function fetchRows(status: StickerStatus | undefined, userId: string | null): Promise<StickerRow[]> {
-  let query = getSupabaseAdmin().from('stickers').select(STICKER_COLUMNS).order('uploaded_at', { ascending: false }).limit(200);
+const GALLERY_PAGE_SIZE = 24;
+
+export function galleryRange(page: string) {
+  if (!/^[1-9]\d{0,6}$/.test(page)) throw new StickerServiceError('Página inválida.', 400, 'INVALID_PAGE');
+  const first = (Number(page) - 1) * GALLERY_PAGE_SIZE;
+  return { first, probe: first + GALLERY_PAGE_SIZE };
+}
+
+async function fetchRows(status: StickerStatus | undefined, userId: string | null, range?: ReturnType<typeof galleryRange>, search = ''): Promise<StickerRow[]> {
+  let query = getSupabaseAdmin().from('stickers').select(STICKER_COLUMNS).order('uploaded_at', { ascending: false }).order('id', { ascending: false });
+  query = range ? query.range(range.first, range.probe) : query.limit(200);
+  if (search) {
+    const pattern = JSON.stringify(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
+    query = query.or(`name.ilike.${pattern},uploader_name.ilike.${pattern}`);
+  }
   if (status) query = query.eq('status', status);
   else if (userId) query = query.or(`status.eq.approved,user_id.eq.${userId}`);
   else query = query.eq('status', 'approved');
   const { data, error } = await query;
+  if (range && error?.code === 'PGRST103') return [];
   if (error) {
     console.error(JSON.stringify({ event: 'sticker_query_failed', code: error.code || 'DATABASE_ERROR' }));
     throw new StickerServiceError('Não foi possível consultar as figurinhas.', 502, 'SUPABASE_QUERY_ERROR');
@@ -137,11 +151,9 @@ async function fetchRows(status: StickerStatus | undefined, userId: string | nul
   return data as StickerRow[];
 }
 
-export async function listStickers(userId: string | null, admin: boolean, search: string): Promise<StickerView[]> {
-  const query = cleanText(search, 80).toLocaleLowerCase('pt-BR');
-  const rows = (await fetchRows(undefined, userId))
-    .filter((item) => !query || `${item.name} ${item.uploader_name}`.toLocaleLowerCase('pt-BR').includes(query));
-  return stickerViews(rows, userId, admin, true);
+export async function listStickers(userId: string | null, admin: boolean, search: string, page: string) {
+  const rows = await fetchRows(undefined, userId, galleryRange(page), cleanText(search, 80));
+  return { itens: await stickerViews(rows.slice(0, GALLERY_PAGE_SIZE), userId, admin, true), hasNext: rows.length > GALLERY_PAGE_SIZE };
 }
 
 export async function listManualReviewStickers(userId: string): Promise<StickerView[]> {

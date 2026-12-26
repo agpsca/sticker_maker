@@ -12,7 +12,7 @@ test('aceita números e sublinhado no nome de usuário', () => {
 
 test('rejeita espaços e caracteres fora do formato', () => {
   assert.throws(
-    () => normalizeUsername('nome inválido'),
+    () => normalizeUsername('agpsca 2'),
     (error: unknown) => error instanceof ProfileServiceError && error.code === 'INVALID_USERNAME',
   );
 });

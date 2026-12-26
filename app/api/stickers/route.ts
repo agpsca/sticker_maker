@@ -10,8 +10,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const { user, admin, mfaVerified } = await getAuthContext();
-    const items = await listStickers(user?.id || null, admin && mfaVerified, request.nextUrl.searchParams.get('q') || '');
-    const response = NextResponse.json({ itens: items });
+    const result = await listStickers(user?.id || null, admin && mfaVerified, request.nextUrl.searchParams.get('q') || '', request.nextUrl.searchParams.get('page') ?? '1');
+    const response = NextResponse.json(result);
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   } catch (error) {
