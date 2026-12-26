@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,7 @@ async function finish(next: string, form: FormData) {
     message = error instanceof ProfileServiceError ? (error.code === 'INVALID_USERNAME' ? 'username' : error.code) : error instanceof RateLimitError ? 'limited' : 'failed';
   }
   if (message) redirect(`/register/google?${new URLSearchParams({ next: destination, erro: message })}`);
+  revalidatePath('/', 'layout');
   redirect(destination);
 }
 
@@ -59,7 +61,7 @@ export default async function GoogleRegistration({ searchParams }: { searchParam
     <p>Seu nome público aparece nas figurinhas que você envia.</p>
     <form action={finish.bind(null, destination)} className="space-y-4">
       <Label htmlFor="google-username">Nome público</Label>
-      <p id="username-format" className="text-sm text-muted-foreground">Use de 3 a 20 caracteres: letras minúsculas, números ou _.</p>
+      <p id="username-format" className="text-sm text-muted-foreground">Use de 3 a 20 caracteres: letras minúsculas, números ou _, sem espaços.</p>
       <Input aria-describedby="username-format" id="google-username" name="username" autoComplete="username" pattern="[a-z0-9_]{3,20}" maxLength={20} required />
       <label className="block"><input type="checkbox" name="terms" value={TERMS_VERSION} required /> Li e aceito os <Link className="underline" href="/terms" target="_blank">termos de uso</Link> e a <Link className="underline" href="/privacy" target="_blank">política de privacidade</Link>.</label>
       {erro && <p role="alert" className="text-destructive">{Object.hasOwn(notices, erro) ? notices[erro] : notices.failed}</p>}
