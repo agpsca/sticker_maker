@@ -1,3 +1,4 @@
+import { readBoundedFormData, UploadBodyTooLargeError } from '../lib/server/upload-body.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NextRequest } from 'next/server';
@@ -7,7 +8,7 @@ import { DELETE as deleteSticker } from '../app/api/stickers/[id]/route.ts';
 import { GET as confirmEmail } from '../app/auth/confirm/route.ts';
 import { POST as registerUser } from '../app/api/auth/register/route.ts';
 import { POST as resendConfirmation } from '../app/api/auth/resend-confirmation/route.ts';
-import { POST as createSticker, readBoundedFormData, UploadBodyTooLargeError } from '../app/api/stickers/create/route.ts';
+import { POST as createSticker } from '../app/api/stickers/create/route.ts';
 import { MAX_FORM_UPLOAD_BYTES } from '../lib/constants.ts';
 
 async function withoutSupabasePublicConfig<T>(callback: () => Promise<T>): Promise<T> {

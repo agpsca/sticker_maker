@@ -1,0 +1,22 @@
+meta {
+  name: Enviar figurinha
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/stickers/create
+  body: multipart-form
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  Cookie: {{sessionCookie}}
+}
+
+body:multipart-form {
+  name: Figurinha 01
+  image: @file(/home/agpsca/figurinhas-30-mgyg5v4c/64d38bb62518d3cd.prev.webp)
+  sound: @file(/home/agpsca/figurinhas-30-mgyg5v4c/64d38bb62518d3cd.ogg)
+}

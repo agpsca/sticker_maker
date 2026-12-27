@@ -1,0 +1,21 @@
+meta {
+  name: Excluir lote
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{baseUrl}}/api/admin/stickers/batch
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  Cookie: {{sessionCookie}}
+  X-Confirm-Delete: EXCLUIR
+}
+
+body:json {
+  {"ids":["{{stickerId}}","{{stickerId2}}"]}
+}
