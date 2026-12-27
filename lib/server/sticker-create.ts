@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { enforceRateLimit } from '@/lib/server/rate-limit';
 import type { StickerView } from '@/lib/types';
 import { prepareStickerImage, prepareStickerSound, StickerConversionBusyError } from '@/lib/server/sticker-conversion';
 import {
@@ -53,6 +54,7 @@ export async function createSticker(
     throw new StickerServiceError('O nome de usuário da conta é inválido.', 403, 'INVALID_PROFILE');
   }
 
+  await enforceRateLimit({ scope: 'upload:daily', identity: userId, limit: 20, windowSeconds: 86_400 });
   const config = getSupabaseConfig();
   const supabase = getSupabaseAdmin();
   const id = randomUUID();

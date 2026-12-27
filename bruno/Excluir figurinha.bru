@@ -1,0 +1,16 @@
+meta {
+  name: Excluir figurinha
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{baseUrl}}/api/stickers/{{stickerId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  Cookie: {{sessionCookie}}
+}
